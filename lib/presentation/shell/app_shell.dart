@@ -15,10 +15,11 @@ const double _kShortWindowMaxHeight = 480;
 
 /// Adaptive navigation shell hosting the four top-level destinations.
 ///
-/// Renders a bottom [NavigationBar] at [WindowClass.compact] and a
-/// [NavigationRail] at [WindowClass.medium] / [WindowClass.expanded], while
-/// keeping the destination body under one [GlobalKey] so crossing width
-/// breakpoints preserves scroll position, focus, and page state.
+/// Renders a bottom [NavigationBar] at [WindowClass.compact] when viewport
+/// height is at least 480 and a [NavigationRail] at [WindowClass.medium] /
+/// [WindowClass.expanded] or short windows (< 480 high), while keeping the
+/// destination body under one [GlobalKey] so crossing width breakpoints
+/// preserves scroll position, focus, and page state.
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
 
@@ -28,6 +29,16 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell> {
   final GlobalKey _bodyKey = GlobalKey();
+  final FocusScopeNode _bodyFocusScopeNode = FocusScopeNode(
+    debugLabel: 'AppShellBodyScope',
+    traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+  );
+
+  @override
+  void dispose() {
+    _bodyFocusScopeNode.dispose();
+    super.dispose();
+  }
 
   void _selectDestination(int index) {
     ref.read(appDestinationProvider.notifier).select(
@@ -100,8 +111,8 @@ class _AppShellState extends ConsumerState<AppShell> {
 
     final size = MediaQuery.sizeOf(context);
     final windowClass = windowClassForWidth(size.width);
-    final showRail = windowClass != WindowClass.compact;
     final isShort = size.height < _kShortWindowMaxHeight;
+    final showRail = windowClass != WindowClass.compact || isShort;
     final isExtended =
         showRail && !isShort && windowClass == WindowClass.expanded;
     final railLabelType = isShort || isExtended
@@ -115,16 +126,28 @@ class _AppShellState extends ConsumerState<AppShell> {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
-          child: FocusTraversalGroup(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 250),
-              switchInCurve: Curves.easeOut,
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: child,
+          child: FocusScope.withExternalFocusNode(
+            focusScopeNode: _bodyFocusScopeNode,
+            child: Actions(
+              actions: <Type, Action<Intent>>{
+                DirectionalFocusIntent: _ShellBodyDirectionalFocusAction(
+                  bodyScopeNode: _bodyFocusScopeNode,
+                  allowParentLeft: showRail,
+                  allowParentDown: !showRail,
+                ),
+              },
+              child: FocusTraversalGroup(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 250),
+                  switchInCurve: Curves.easeOut,
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: child,
+                  ),
+                  layoutBuilder: _switcherLayoutBuilder,
+                  child: _destinationPage(destination),
+                ),
               ),
-              layoutBuilder: _switcherLayoutBuilder,
-              child: _destinationPage(destination),
             ),
           ),
         ),
@@ -230,5 +253,42 @@ class _AppShellState extends ConsumerState<AppShell> {
         ),
       ),
     );
+  }
+}
+
+/// Keeps vertical arrow traversal inside the destination body when the rail is
+/// on the left (preventing ArrowUp at the top row from jumping sideways into the
+/// rail), while still allowing ArrowLeft to enter the rail or ArrowDown to
+/// enter the compact bottom bar.
+class _ShellBodyDirectionalFocusAction extends Action<DirectionalFocusIntent> {
+  _ShellBodyDirectionalFocusAction({
+    required this.bodyScopeNode,
+    required this.allowParentLeft,
+    required this.allowParentDown,
+  });
+
+  final FocusScopeNode bodyScopeNode;
+  final bool allowParentLeft;
+  final bool allowParentDown;
+
+  @override
+  void invoke(DirectionalFocusIntent intent) {
+    final current = FocusManager.instance.primaryFocus;
+    if (current == null) return;
+    if (current.focusInDirection(intent.direction)) return;
+
+    final canCrossToShellChrome =
+        (intent.direction == TraversalDirection.left && allowParentLeft) ||
+            (intent.direction == TraversalDirection.down && allowParentDown);
+    if (!canCrossToShellChrome) return;
+
+    bodyScopeNode.directionalTraversalEdgeBehavior =
+        TraversalEdgeBehavior.parentScope;
+    try {
+      current.focusInDirection(intent.direction);
+    } finally {
+      bodyScopeNode.directionalTraversalEdgeBehavior =
+          TraversalEdgeBehavior.stop;
+    }
   }
 }

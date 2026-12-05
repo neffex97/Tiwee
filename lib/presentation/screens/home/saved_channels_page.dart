@@ -48,18 +48,23 @@ class SavedChannelsPage extends ConsumerWidget {
           ),
         ),
         Expanded(
-          child: savedAsync.when(
-            data: (channels) {
-              if (channels.isEmpty) {
-                return const _EmptyState();
-              }
-              return ChannelGrid(channels: channels);
-            },
-            error: (error, stackTrace) => CatalogErrorView(error: error),
-            loading: () => Center(
-              child: SizedBox(
-                width: 50,
-                child: Assets.animation.loading.lottie(width: 60),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 840),
+              child: savedAsync.when(
+                data: (channels) {
+                  if (channels.isEmpty) {
+                    return const _EmptyState();
+                  }
+                  return ChannelGrid(channels: channels);
+                },
+                error: (error, stackTrace) => CatalogErrorView(error: error),
+                loading: () => Center(
+                  child: SizedBox(
+                    width: 50,
+                    child: Assets.animation.loading.lottie(width: 60),
+                  ),
+                ),
               ),
             ),
           ),

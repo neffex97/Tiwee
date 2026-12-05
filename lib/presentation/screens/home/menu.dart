@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,8 +11,10 @@ import 'package:tiwee/gen/assets.gen.dart';
 import 'package:tiwee/presentation/screens/home/playlist_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/sorted_by_category_page.dart';
 import 'package:tiwee/presentation/screens/home/sorted_by_country_page.dart';
+import 'package:tiwee/presentation/shell/window_class.dart';
 import 'package:tiwee/presentation/widgets/clock_label.dart';
 import 'package:tiwee/presentation/widgets/error_view.dart';
+import 'package:tiwee/presentation/widgets/focusable_tile.dart';
 import 'package:tiwee/presentation/widgets/home_page_widget/big_card_channel.dart';
 import 'package:tiwee/presentation/widgets/main_appbar.dart';
 
@@ -24,14 +28,21 @@ class Menu extends ConsumerWidget {
     final channelsByCategory = ref.watch(channelsByCategoryProvider);
 
     final size = MediaQuery.sizeOf(context);
+    final isShort = size.height < 480;
+    final verticalPadding = isShort ? 4.0 : 10.0;
+    final topGap = isShort ? 4.0 : 30.0;
+    final bottomGap = isShort ? 4.0 : 20.0;
     return Material(
       type: MaterialType.transparency,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+        padding: EdgeInsets.symmetric(
+          vertical: verticalPadding,
+          horizontal: 10,
+        ),
         child: Column(
           children: [
             const MainAppbar(widget: ClockLabel()),
-            const SizedBox(height: 30),
+            SizedBox(height: topGap),
             Expanded(
               child: _MenuGrid(
                 size: size,
@@ -40,7 +51,7 @@ class Menu extends ConsumerWidget {
                 channelsByCategory: channelsByCategory,
               ),
             ),
-            const SizedBox(height: 20),
+            SizedBox(height: bottomGap),
           ],
         ),
       ),
@@ -98,16 +109,31 @@ class _MenuGrid extends ConsumerWidget {
       ],
     ];
 
+    final isCompact = windowClassOf(context) == WindowClass.compact;
+
     return RefreshIndicator(
       onRefresh: ref.read(catalogRefresherProvider).refreshQuietly,
-      child: OrientationBuilder(
-        builder: (context, orientation) {
-          final isLandscape = orientation == Orientation.landscape;
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final gridWidth = isCompact
+              ? math.min<double>(constraints.maxWidth, 460)
+              : constraints.maxWidth;
+          final columns = isCompact ? 2 : math.max(1, (gridWidth / 220).ceil());
+          final cellWidth = gridWidth / columns;
+          final cellHeight = math.min(
+            cellWidth,
+            math.max<double>(constraints.maxHeight, 150),
+          );
+          final aspectRatio =
+              cellWidth > 0 && cellHeight > 0 ? cellWidth / cellHeight : 1.0;
 
-          return GridView.count(
-            crossAxisCount: isLandscape ? 1 : 2,
+          final grid = GridView(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              childAspectRatio: aspectRatio,
+            ),
             physics: const AlwaysScrollableScrollPhysics(),
-            scrollDirection: isLandscape ? Axis.horizontal : Axis.vertical,
+            cacheExtent: 600,
             children: [
               for (final entry in entries)
                 entry.playlist != null
@@ -126,6 +152,15 @@ class _MenuGrid extends ConsumerWidget {
                                 entry.card!.title,
                       ),
             ],
+          );
+
+          return Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: isCompact ? 460 : double.infinity,
+              ),
+              child: grid,
+            ),
           );
         },
       ),
@@ -162,7 +197,8 @@ class _MenuCard extends StatelessWidget {
     return FadeInUp(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        child: GestureDetector(
+        child: FocusableTile(
+          semanticLabel: displayName,
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
@@ -198,7 +234,8 @@ class _PlaylistMenuCard extends StatelessWidget {
     return FadeInUp(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        child: GestureDetector(
+        child: FocusableTile(
+          semanticLabel: playlist.name,
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(

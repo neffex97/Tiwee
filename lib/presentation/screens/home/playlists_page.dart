@@ -9,6 +9,7 @@ import 'package:tiwee/data/datasources/iptv_remote_data_source.dart';
 import 'package:tiwee/domain/entities/playlist_entity.dart';
 import 'package:tiwee/domain/repositories/i_playlist_repository.dart';
 import 'package:tiwee/presentation/screens/home/playlist_channels_page.dart';
+import 'package:tiwee/presentation/widgets/focusable_tile.dart';
 import 'package:tiwee/presentation/widgets/playlist/add_playlist_dialog.dart';
 import 'package:tiwee/presentation/widgets/playlist/edit_login_dialog.dart';
 
@@ -177,47 +178,52 @@ class PlaylistsPage extends ConsumerWidget {
           ),
         ),
         Expanded(
-          child: RefreshIndicator(
-            onRefresh: () => _refreshAll(context, ref, playlists),
-            child: playlists.isEmpty
-                ? _EmptyState(
-                    onAdd: () => showAddPlaylistDialog(context, ref),
-                  )
-                : ListView.separated(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    itemCount: playlists.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      final playlist = playlists[index];
-                      return _PlaylistCard(
-                        playlist: playlist,
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => PlaylistChannelsPage(
-                              playlist: playlist,
-                            ),
-                          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 840),
+              child: RefreshIndicator(
+                onRefresh: () => _refreshAll(context, ref, playlists),
+                child: playlists.isEmpty
+                    ? _EmptyState(
+                        onAdd: () => showAddPlaylistDialog(context, ref),
+                      )
+                    : ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
                         ),
-                        onAction: (action) {
-                          switch (action) {
-                            case _PlaylistRowAction.refresh:
-                              _refreshOne(context, ref, playlist);
-                            case _PlaylistRowAction.rename:
-                              _renamePlaylist(context, ref, playlist);
-                            case _PlaylistRowAction.editLogin:
-                              showEditLoginDialog(context, ref, playlist);
-                            case _PlaylistRowAction.delete:
-                              _deletePlaylist(context, ref, playlist);
-                          }
+                        itemCount: playlists.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final playlist = playlists[index];
+                          return _PlaylistCard(
+                            playlist: playlist,
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) => PlaylistChannelsPage(
+                                  playlist: playlist,
+                                ),
+                              ),
+                            ),
+                            onAction: (action) {
+                              switch (action) {
+                                case _PlaylistRowAction.refresh:
+                                  _refreshOne(context, ref, playlist);
+                                case _PlaylistRowAction.rename:
+                                  _renamePlaylist(context, ref, playlist);
+                                case _PlaylistRowAction.editLogin:
+                                  showEditLoginDialog(context, ref, playlist);
+                                case _PlaylistRowAction.delete:
+                                  _deletePlaylist(context, ref, playlist);
+                              }
+                            },
+                          );
                         },
-                      );
-                    },
-                  ),
+                      ),
+              ),
+            ),
           ),
         ),
       ],
@@ -260,11 +266,12 @@ class _PlaylistCard extends StatelessWidget {
     final meta =
         '${_channelCountLabel(playlist.channelCount)} • ${_updatedLabel(playlist.updatedAt)}';
 
-    return Material(
-      color: context.colors.card,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
+    return FocusableTile(
+      borderRadius: 16,
+      semanticLabel: playlist.name,
+      onTap: onTap,
+      child: Material(
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(16),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

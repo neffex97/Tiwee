@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:intl/intl.dart';
 import 'package:line_icons/line_icon.dart';
 import 'package:line_icons/line_icons.dart';
@@ -59,8 +58,7 @@ class Setting extends ConsumerWidget {
             builder: (context) => const ParentalControlPage(),
           ),
         ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+        child: _ScaledTileBody(
           children: [
             Assets.icons.parentLock.svg(
               colorFilter: adultAllowed ? _whiteSvgFilter : _greenSvgFilter,
@@ -102,162 +100,52 @@ class Setting extends ConsumerWidget {
             const MainAppbar(widget: ClockLabel()),
             const SizedBox(height: 30),
             Expanded(
-              child: OrientationBuilder(
-                builder: (context, orientation) {
-                  if (orientation == Orientation.landscape) {
-                    // Match the home menu: one row of square cards that
-                    // scrolls horizontally across a short viewport.
-                    return GridView.count(
-                      key: const Key('settings-landscape-grid'),
-                      crossAxisCount: 1,
-                      scrollDirection: Axis.horizontal,
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      children: [
-                        for (final tile in [
-                          ...primaryTiles,
-                          _LandscapeUtilityTile(
-                            onTelegram: () =>
-                                openLink(kTelegramUrl, 'Telegram'),
-                            onGithub: () => openLink(kGithubUrl, 'GitHub'),
-                          ),
-                        ])
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 10,
-                            ),
-                            child: tile,
-                          ),
-                      ],
-                    );
-                  }
-
-                  // Two columns of square tiles, then full-width rows.
-                  return SingleChildScrollView(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: SingleChildScrollView(
                     physics: const BouncingScrollPhysics(),
-                    child: StaggeredGrid.count(
-                      crossAxisSpacing: 8,
-                      mainAxisSpacing: 8,
-                      crossAxisCount: 2,
+                    child: Column(
                       children: [
-                        for (final tile in primaryTiles)
-                          StaggeredGridTile.count(
-                            crossAxisCellCount: 1,
-                            mainAxisCellCount: 1,
-                            child: tile,
+                        GridView(
+                          shrinkWrap: true,
+                          padding: EdgeInsets.zero,
+                          physics: const NeverScrollableScrollPhysics(),
+                          gridDelegate:
+                              const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 220,
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 8,
                           ),
-                        const StaggeredGridTile.extent(
-                          crossAxisCellCount: 2,
-                          mainAxisExtent: _kShortTileExtent,
+                          children: primaryTiles,
+                        ),
+                        const SizedBox(height: 8),
+                        const SizedBox(
+                          width: double.infinity,
+                          height: _kShortTileExtent,
                           child: _UpdateTile(),
                         ),
-                        StaggeredGridTile.extent(
-                          crossAxisCellCount: 1,
-                          mainAxisExtent: _kShortTileExtent,
-                          child: telegramTile,
-                        ),
-                        StaggeredGridTile.extent(
-                          crossAxisCellCount: 1,
-                          mainAxisExtent: _kShortTileExtent,
-                          child: githubTile,
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          height: _kShortTileExtent,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: telegramTile),
+                              const SizedBox(width: 8),
+                              Expanded(child: githubTile),
+                            ],
+                          ),
                         ),
                       ],
                     ),
-                  );
-                },
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: 20),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// Compact landscape-only card: social links share the top row and the update
-/// action spans the bottom, so three secondary actions use one home-card slot.
-class _LandscapeUtilityTile extends StatelessWidget {
-  const _LandscapeUtilityTile({
-    required this.onTelegram,
-    required this.onGithub,
-  });
-
-  final VoidCallback onTelegram;
-  final VoidCallback onGithub;
-
-  @override
-  Widget build(BuildContext context) {
-    return SettingCard(
-      key: const Key('settings-landscape-utility-card'),
-      onTap: null,
-      child: Column(
-        children: [
-          Expanded(
-            child: Row(
-              children: [
-                Expanded(
-                  child: _CompactLinkAction(
-                    label: 'Telegram',
-                    icon: const LineIcon.telegram(
-                      color: Colors.blueAccent,
-                      size: 28,
-                    ),
-                    onTap: onTelegram,
-                  ),
-                ),
-                const VerticalDivider(
-                  width: 1,
-                  thickness: 1,
-                  color: Colors.white12,
-                ),
-                Expanded(
-                  child: _CompactLinkAction(
-                    label: 'GitHub',
-                    icon: const LineIcon.github(
-                      color: Colors.white,
-                      size: 28,
-                    ),
-                    onTap: onGithub,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1, thickness: 1, color: Colors.white12),
-          const SizedBox(height: 76, child: _UpdateTile(embedded: true)),
-        ],
-      ),
-    );
-  }
-}
-
-class _CompactLinkAction extends StatelessWidget {
-  const _CompactLinkAction({
-    required this.label,
-    required this.icon,
-    required this.onTap,
-  });
-
-  final String label;
-  final Widget icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          icon,
-          const SizedBox(height: 8),
-          Text(
-            label,
-            style: const TextStyle(color: Colors.white70, fontSize: 12),
-          ),
-        ],
       ),
     );
   }
@@ -277,8 +165,7 @@ class _ThemeTile extends ConsumerWidget {
 
     return SettingCard(
       onTap: () => ref.read(themePaletteProvider.notifier).toggle(),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+      child: _ScaledTileBody(
         children: [
           Icon(
             isAmoled ? LineIcons.moon : LineIcons.sun,
@@ -323,8 +210,7 @@ class _SleepTimerTile extends ConsumerWidget {
 
     return SettingCard(
       onTap: () => _pick(context, ref, isActive: timer.isActive),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+      child: _ScaledTileBody(
         children: [
           Assets.icons.alarm.svg(
             colorFilter: timer.isActive ? _greenSvgFilter : _whiteSvgFilter,
@@ -416,9 +302,7 @@ class _SleepTimerTile extends ConsumerWidget {
 
 /// "Check for update": asks GitHub for the latest release and reports back.
 class _UpdateTile extends ConsumerStatefulWidget {
-  const _UpdateTile({this.embedded = false});
-
-  final bool embedded;
+  const _UpdateTile();
 
   @override
   ConsumerState<_UpdateTile> createState() => _UpdateTileState();
@@ -487,25 +371,30 @@ class _UpdateTileState extends ConsumerState<_UpdateTile> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Flexible(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Check for update',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: Colors.white70, fontSize: 14),
-                ),
-                if (version != null)
-                  Text(
-                    'Version $version',
-                    style: const TextStyle(
-                      color: Colors.white38,
-                      fontSize: 11,
-                    ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Check for update',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: Colors.white70, fontSize: 14),
                   ),
-              ],
+                  if (version != null)
+                    Text(
+                      'Version $version',
+                      style: const TextStyle(
+                        color: Colors.white38,
+                        fontSize: 11,
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
           if (_checking)
@@ -522,14 +411,31 @@ class _UpdateTileState extends ConsumerState<_UpdateTile> {
       ),
     );
 
-    if (widget.embedded) {
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _check,
-        child: content,
-      );
-    }
-
     return SettingCard(onTap: _check, child: content);
+  }
+}
+
+/// Centres and scales down a square Settings tile's column only when large
+/// text scales or narrow cells would otherwise overflow it.
+class _ScaledTileBody extends StatelessWidget {
+  const _ScaledTileBody({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: children,
+          ),
+        ),
+      ),
+    );
   }
 }

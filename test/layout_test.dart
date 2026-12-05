@@ -5,16 +5,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lottie/lottie.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/data/datasources/update_checker.dart';
 import 'package:tiwee/domain/entities/category_entity.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/domain/entities/country_entity.dart';
+import 'package:tiwee/domain/entities/playlist_entity.dart';
 import 'package:tiwee/domain/repositories/i_channel_repository.dart';
 import 'package:tiwee/gen/assets.gen.dart';
 import 'package:tiwee/presentation/screens/home/home_page.dart';
 import 'package:tiwee/presentation/screens/home/menu.dart';
 import 'package:tiwee/presentation/screens/home/parental_control_page.dart';
+import 'package:tiwee/presentation/screens/home/player.dart';
+import 'package:tiwee/presentation/screens/home/playlists_page.dart';
 import 'package:tiwee/presentation/screens/home/saved_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/setting.dart';
 import 'package:tiwee/presentation/screens/home/sorted_by_category_page.dart';
@@ -22,8 +26,10 @@ import 'package:tiwee/presentation/screens/home/sorted_by_country_page.dart';
 import 'package:tiwee/presentation/shell/app_destination.dart';
 import 'package:tiwee/presentation/shell/app_shell.dart';
 import 'package:tiwee/presentation/widgets/channel_grid.dart';
+import 'package:tiwee/presentation/widgets/focusable_tile.dart';
 import 'package:tiwee/presentation/widgets/home_page_widget/big_card_channel.dart';
 import 'package:tiwee/presentation/widgets/setting/setting_card.dart';
+import 'package:tiwee/presentation/widgets/sorted_by_category_widget/fav_all_card.dart';
 import 'package:tiwee/presentation/widgets/tv_card.dart';
 
 import 'helpers.dart';
@@ -36,6 +42,17 @@ const Size _landscape = Size(874, 402);
 
 /// The size a menu tile gets in portrait: half the padded width, square.
 const Size _menuTile = Size(171, 171);
+
+const List<Size> _reviewSizes = [
+  Size(320, 568),
+  Size(402, 874),
+  Size(874, 402),
+  Size(568, 320),
+  Size(768, 1024),
+  Size(1280, 720),
+  Size(1920, 1080),
+  Size(2560, 1440),
+];
 
 Future<void> _pumpAt(WidgetTester tester, Size size, Widget child) =>
     pumpApp(tester, child, surfaceSize: size);
@@ -108,6 +125,17 @@ class _PendingUpdateChecker extends UpdateChecker {
       _result.future;
 }
 
+class _PushCountingObserver extends NavigatorObserver {
+  int pushCount = 0;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute != null) {
+      pushCount++;
+    }
+  }
+}
+
 void main() {
   group('HomePage navigation', () {
     Future<void> pumpHome(
@@ -115,6 +143,9 @@ void main() {
       Size size = _portrait,
       DateTime Function()? now,
       FakePlaylistRepository? playlistRepository,
+      SharedPreferences? preferences,
+      List<ChannelEntity>? channels,
+      TextScaler? textScaler,
     }) async {
       setViewSize(tester, size);
 
@@ -122,10 +153,13 @@ void main() {
         ProviderScope(
           overrides: [
             sharedPreferencesProvider.overrideWithValue(
-              await mockPreferences(),
+              preferences ?? await mockPreferences(),
             ),
             channelRepositoryProvider.overrideWithValue(
-              _FakeChannelRepository([_channel('Alpha', 'US')]),
+              _FakeChannelRepository(channels ?? [_channel('Alpha', 'US')]),
+            ),
+            countryRepositoryProvider.overrideWithValue(
+              _FakeCountryRepository(),
             ),
             categoryRepositoryProvider.overrideWithValue(
               _FakeCategoryRepository(),
@@ -134,7 +168,16 @@ void main() {
               playlistRepository ?? FakePlaylistRepository(),
             ),
           ],
-          child: MaterialApp(home: HomePage(now: now)),
+          child: MaterialApp(
+            builder: textScaler == null
+                ? null
+                : (context, child) => MediaQuery(
+                      data: MediaQuery.of(context)
+                          .copyWith(textScaler: textScaler),
+                      child: child!,
+                    ),
+            home: HomePage(now: now),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -333,17 +376,21 @@ void main() {
     );
 
     testWidgets(
-      'shows NavigationBar on compact and NavigationRail on medium/expanded',
+      'shows NavigationBar on compact (>= 480 high) and NavigationRail on medium/expanded',
       (tester) async {
-        await pumpHome(tester);
-        expect(
-          find.byKey(const Key('app-shell-navigation-bar')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const Key('app-shell-navigation-rail')),
-          findsNothing,
-        );
+        for (final size in const [Size(402, 874), Size(599, 480)]) {
+          await pumpHome(tester, size: size);
+          expect(
+            find.byKey(const Key('app-shell-navigation-bar')),
+            findsOneWidget,
+            reason: 'Expected NavigationBar at $size',
+          );
+          expect(
+            find.byKey(const Key('app-shell-navigation-rail')),
+            findsNothing,
+            reason: 'Expected no NavigationRail at $size',
+          );
+        }
 
         await pumpHome(tester, size: const Size(874, 402));
         expect(find.byKey(const Key('app-shell-navigation-bar')), findsNothing);
@@ -365,8 +412,24 @@ void main() {
     testWidgets(
       'short windows (< 480 high) keep rail icon-only with tooltips at all widths',
       (tester) async {
-        for (final size in const [Size(874, 402), Size(1920, 400)]) {
+        for (final size in const [
+          Size(568, 320),
+          Size(599, 400),
+          Size(874, 402),
+          Size(1920, 400),
+        ]) {
           await pumpHome(tester, size: size);
+
+          expect(
+            find.byKey(const Key('app-shell-navigation-bar')),
+            findsNothing,
+            reason: 'Expected no NavigationBar at short window $size',
+          );
+          expect(
+            find.byKey(const Key('app-shell-navigation-rail')),
+            findsOneWidget,
+            reason: 'Expected NavigationRail at short window $size',
+          );
 
           final rail = tester.widget<NavigationRail>(
             find.byKey(const Key('app-shell-navigation-rail')),
@@ -394,11 +457,9 @@ void main() {
     testWidgets(
       'resizing across 500 -> 900 -> 1300 -> 500 preserves destination, state, scroll offset, and focus',
       (tester) async {
-        // Keep height > width so Menu's existing OrientationBuilder stays
-        // vertical while crossing shell breakpoints.
-        await pumpHome(tester, size: const Size(500, 1400));
+        await pumpHome(tester, size: const Size(500, 600));
 
-        await tester.drag(find.byType(GridView), const Offset(0, -250));
+        await tester.drag(find.byType(GridView), const Offset(0, -200));
         await tester.pumpAndSettle();
 
         final initialState = tester.state(find.byType(Menu));
@@ -409,7 +470,7 @@ void main() {
         expect(initialOffset, greaterThan(0));
 
         for (final width in const [900.0, 1300.0, 500.0]) {
-          tester.view.physicalSize = Size(width, 1400);
+          tester.view.physicalSize = Size(width, 600);
           await tester.pump();
 
           expect(tester.state(find.byType(Menu)), same(initialState));
@@ -449,7 +510,7 @@ void main() {
         expect(addButtonFocus.hasFocus, isTrue);
 
         for (final width in const [900.0, 1300.0, 500.0]) {
-          tester.view.physicalSize = Size(width, 1400);
+          tester.view.physicalSize = Size(width, 600);
           await tester.pump();
 
           final container = ProviderScope.containerOf(
@@ -653,6 +714,318 @@ void main() {
       });
       expect(inRail, isTrue);
     });
+
+    testWidgets(
+      'full HomePage has no overflow across review sizes and short wide windows at 1.0 and 1.5 text scale',
+      (tester) async {
+        for (final size in [..._reviewSizes, const Size(1920, 400)]) {
+          for (final scale in const [1.0, 1.5]) {
+            await pumpHome(
+              tester,
+              size: size,
+              textScaler: TextScaler.linear(scale),
+            );
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'Overflow on HomePage at $size scale $scale',
+            );
+          }
+        }
+      },
+    );
+
+    testWidgets(
+      'Menu shows 2 columns at compact widths (320, 402, 568, 599) capped <= 230, >= 3 at 600, >= 4 at 1280 capped <= 220',
+      (tester) async {
+        Future<Set<double>> cardColumns(Size size) async {
+          await pumpHome(tester, size: size);
+          final cards = tester.widgetList<BigCardChannels>(
+            find.byType(BigCardChannels),
+          );
+          final xs = <double>{};
+          for (var i = 0; i < cards.length; i++) {
+            final finder = find.byType(BigCardChannels).at(i);
+            final rect = tester.getRect(finder);
+            if (size.width < 600) {
+              expect(
+                rect.width,
+                lessThanOrEqualTo(230),
+                reason: 'Card $i wider than 230 at compact $size',
+              );
+            } else {
+              expect(
+                rect.width,
+                lessThanOrEqualTo(220),
+                reason: 'Card $i wider than 220 at $size',
+              );
+            }
+            xs.add(double.parse(rect.left.toStringAsFixed(1)));
+          }
+          return xs;
+        }
+
+        expect(await cardColumns(const Size(320, 568)), hasLength(2));
+        expect(await cardColumns(const Size(402, 874)), hasLength(2));
+        expect(await cardColumns(const Size(568, 320)), hasLength(2));
+        expect(await cardColumns(const Size(599, 900)), hasLength(2));
+        expect(
+          await cardColumns(const Size(600, 900)),
+          hasLength(greaterThanOrEqualTo(3)),
+        );
+        expect(
+          await cardColumns(const Size(1280, 720)),
+          hasLength(greaterThanOrEqualTo(4)),
+        );
+      },
+    );
+
+    testWidgets(
+      'short windows cap Menu first card height within GridView viewport height',
+      (tester) async {
+        for (final size in const [
+          Size(568, 320),
+          Size(874, 402),
+          Size(1920, 400),
+        ]) {
+          await pumpHome(tester, size: size);
+          final gridRect = tester.getRect(find.byType(GridView));
+          final firstCardRect = tester.getRect(
+            find.byType(BigCardChannels).first,
+          );
+          expect(
+            firstCardRect.height,
+            lessThanOrEqualTo(gridRect.height),
+            reason:
+                'First card height ${firstCardRect.height} exceeds grid viewport ${gridRect.height} at $size',
+          );
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
+    testWidgets(
+      'at 568x320, Tab into Menu and ArrowDown to last card keeps each focused tile inside GridView',
+      (tester) async {
+        await pumpHome(tester, size: const Size(568, 320));
+
+        final firstTileFinder = find.byType(FocusableTile).first;
+        final firstTileFocus = Focus.of(
+          tester.element(
+            find.descendant(
+              of: firstTileFinder,
+              matching: find.byType(BigCardChannels),
+            ),
+          ),
+        );
+        var tabSteps = 0;
+        while (!firstTileFocus.hasFocus && tabSteps < 12) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          tabSteps++;
+        }
+        expect(firstTileFocus.hasFocus, isTrue);
+
+        final gridRect = tester.getRect(find.byType(GridView));
+
+        bool isLastCardFocused() {
+          final focusedNode = FocusManager.instance.primaryFocus;
+          if (focusedNode == null) return false;
+          final tileFinder = find.ancestor(
+            of: find.byElementPredicate((e) => e == focusedNode.context),
+            matching: find.byType(FocusableTile),
+          );
+          if (tileFinder.evaluate().isEmpty) return false;
+          return find
+              .descendant(of: tileFinder, matching: find.text('Shop'))
+              .evaluate()
+              .isNotEmpty;
+        }
+
+        var downSteps = 0;
+        while (!isLastCardFocused() && downSteps < 15) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+          await tester.pumpAndSettle();
+          downSteps++;
+
+          final focusedNode = FocusManager.instance.primaryFocus;
+          expect(focusedNode, isNotNull);
+          final focusedTileFinder = find.ancestor(
+            of: find.byElementPredicate((e) => e == focusedNode!.context),
+            matching: find.byType(FocusableTile),
+          );
+          expect(focusedTileFinder, findsOneWidget);
+
+          final tileRect = tester.getRect(focusedTileFinder);
+          expect(
+            tileRect.top,
+            greaterThanOrEqualTo(gridRect.top - 1.0),
+            reason:
+                'Step $downSteps tile top ${tileRect.top} < ${gridRect.top}',
+          );
+          expect(
+            tileRect.bottom,
+            lessThanOrEqualTo(gridRect.bottom + 1.0),
+            reason:
+                'Step $downSteps tile bottom ${tileRect.bottom} > ${gridRect.bottom}',
+          );
+        }
+
+        expect(isLastCardFocused(), isTrue);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'keyboard Tab into Menu, Enter opens Live Tv once, arrows traverse and scroll grid into view',
+      (tester) async {
+        await pumpHome(tester, size: const Size(1280, 720));
+
+        // Tab from the rail into the first Menu FocusableTile.
+        final firstTileFinder = find.byType(FocusableTile).first;
+        final firstTileFocus = Focus.of(
+          tester.element(
+            find.descendant(
+              of: firstTileFinder,
+              matching: find.byType(BigCardChannels),
+            ),
+          ),
+        );
+        var steps = 0;
+        while (!firstTileFocus.hasFocus && steps < 12) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          steps++;
+        }
+        expect(firstTileFocus.hasFocus, isTrue);
+
+        // ArrowRight moves focus to the next card in the first row.
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pumpAndSettle();
+        final secondTileFocus = Focus.of(
+          tester.element(
+            find.descendant(
+              of: find.byType(FocusableTile).at(1),
+              matching: find.byType(BigCardChannels),
+            ),
+          ),
+        );
+        expect(secondTileFocus.hasFocus, isTrue);
+        final firstRect = tester.getRect(firstTileFinder);
+        final secondRect = tester.getRect(find.byType(FocusableTile).at(1));
+        expect(secondRect.top, closeTo(firstRect.top, 0.1));
+        expect(secondRect.left, greaterThan(firstRect.left));
+
+        // ArrowLeft returns to the first card, then ArrowDown moves to row below.
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+        await tester.pumpAndSettle();
+        expect(firstTileFocus.hasFocus, isTrue);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+        final focusedAfterDown = FocusManager.instance.primaryFocus;
+        expect(focusedAfterDown, isNotNull);
+        final downRect = tester.getRect(
+          find.byElementPredicate(
+            (e) => e == focusedAfterDown!.context,
+          ),
+        );
+        expect(downRect.left, closeTo(firstRect.left, 0.1));
+        expect(downRect.top, greaterThan(firstRect.top));
+
+        // Repeated ArrowDown scrolls the Menu grid so off-screen cards enter viewport.
+        final gridRect = tester.getRect(find.byType(GridView));
+        for (var i = 0; i < 4; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+          await tester.pumpAndSettle();
+        }
+        final scrolledNode = FocusManager.instance.primaryFocus!;
+        final scrolledCardFinder = find.ancestor(
+          of: find.byElementPredicate((e) => e == scrolledNode.context),
+          matching: find.byType(FocusableTile),
+        );
+        final scrolledRect = tester.getRect(scrolledCardFinder);
+        expect(scrolledRect.top, greaterThanOrEqualTo(gridRect.top - 0.5));
+        expect(scrolledRect.bottom, lessThanOrEqualTo(gridRect.bottom + 0.5));
+
+        // ArrowUp returns toward the top, then Enter on first card opens Live Tv once.
+        for (var i = 0; i < 5; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+          await tester.pumpAndSettle();
+        }
+        expect(firstTileFocus.hasFocus, isTrue);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(find.byType(SortedByCountryPage), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'ArrowDown in Saved ChannelGrid scrolls off-screen tiles fully into view',
+      (tester) async {
+        final channels = List<ChannelEntity>.generate(
+          45,
+          (i) => _channel('Channel $i', 'US'),
+        );
+        final prefs = await mockPreferences({
+          'favourite_channel_ids': [for (final c in channels) c.id],
+        });
+
+        await pumpHome(
+          tester,
+          size: const Size(1280, 720),
+          preferences: prefs,
+          channels: channels,
+        );
+
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const Key('app-shell-navigation-rail')),
+            matching: find.text('Saved'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ChannelGrid), findsOneWidget);
+        final firstTile = find
+            .descendant(
+              of: find.byType(ChannelGrid),
+              matching: find.byType(FocusableTile),
+            )
+            .first;
+        var steps = 0;
+        while (FocusManager.instance.primaryFocus == null && steps < 15 ||
+            (FocusManager.instance.primaryFocus != null &&
+                find
+                    .descendant(
+                      of: firstTile,
+                      matching: find.byElementPredicate(
+                        (e) => e == FocusManager.instance.primaryFocus!.context,
+                      ),
+                    )
+                    .evaluate()
+                    .isEmpty &&
+                steps < 15)) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          steps++;
+        }
+
+        final gridRect = tester.getRect(find.byType(ChannelGrid));
+        for (var i = 0; i < 8; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+          await tester.pumpAndSettle();
+          final node = FocusManager.instance.primaryFocus;
+          expect(node, isNotNull);
+          final tileRect = tester.getRect(
+            find.byElementPredicate((e) => e == node!.context),
+          );
+          expect(tileRect.top, greaterThanOrEqualTo(gridRect.top - 0.5));
+          expect(tileRect.bottom, lessThanOrEqualTo(gridRect.bottom + 0.5));
+        }
+      },
+    );
   });
 
   group('BigCardChannels', () {
@@ -743,44 +1116,50 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('lays out without overflow in landscape', (tester) async {
-      await _pumpAt(tester, const Size(874, 402), const Setting());
+    testWidgets(
+      'has no overflow across review sizes at 1.0 and 1.5 text scale and caps width at 720',
+      (tester) async {
+        for (final size in _reviewSizes) {
+          for (final scale in const [1.0, 1.5]) {
+            setViewSize(tester, size);
+            await tester.pumpWidget(
+              ProviderScope(
+                overrides: [
+                  sharedPreferencesProvider.overrideWithValue(
+                    await mockPreferences(),
+                  ),
+                ],
+                child: MaterialApp(
+                  builder: (context, child) => MediaQuery(
+                    data: MediaQuery.of(context).copyWith(
+                      textScaler: TextScaler.linear(scale),
+                    ),
+                    child: child!,
+                  ),
+                  home: const Scaffold(body: Setting()),
+                ),
+              ),
+            );
+            await tester.pump(const Duration(milliseconds: 400));
 
-      final grid = tester.widget<GridView>(
-        find.byKey(const Key('settings-landscape-grid')),
-      );
-      final firstCardSize = tester.getSize(find.byType(SettingCard).first);
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'Overflow on Setting at $size scale $scale',
+            );
+          }
+        }
 
-      expect(grid.scrollDirection, Axis.horizontal);
-      expect(firstCardSize.width, closeTo(firstCardSize.height, 0.01));
-
-      await tester.drag(
-        find.byKey(const Key('settings-landscape-grid')),
-        const Offset(-900, 0),
-      );
-      await tester.pumpAndSettle();
-
-      final utilityCard = find.byKey(
-        const Key('settings-landscape-utility-card'),
-      );
-      expect(utilityCard, findsOneWidget);
-      expect(
-        find.descendant(of: utilityCard, matching: find.text('Telegram')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: utilityCard, matching: find.text('GitHub')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: utilityCard,
-          matching: find.text('Check for update'),
-        ),
-        findsOneWidget,
-      );
-      expect(tester.takeException(), isNull);
-    });
+        // Unmount the single-override scope before pumpApp installs its own
+        // ProviderScope with a different override count.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _pumpAt(tester, const Size(1920, 1080), const Setting());
+        final scrollRect = tester.getRect(find.byType(SingleChildScrollView));
+        expect(scrollRect.width, lessThanOrEqualTo(720));
+        expect(find.byType(SettingCard), findsNWidgets(6));
+        expect(find.text('Check for update'), findsOneWidget);
+      },
+    );
 
     testWidgets('uses the home loader while checking for updates', (
       tester,
@@ -846,6 +1225,66 @@ void main() {
       );
 
       expect(find.text('Clear all'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('caps saved channel grid width at 840 at 1920x1080', (
+      tester,
+    ) async {
+      setViewSize(tester, const Size(1920, 1080));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(
+              await mockPreferences({
+                'favourite_channel_ids': ['Alpha'],
+              }),
+            ),
+            channelRepositoryProvider.overrideWithValue(
+              _FakeChannelRepository([_channel('Alpha', 'US')]),
+            ),
+          ],
+          child: const MaterialApp(home: SavedChannelsPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.getRect(find.byType(ChannelGrid)).width,
+        lessThanOrEqualTo(840),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('PlaylistsPage', () {
+    testWidgets('caps playlist list width at 840 at 1920x1080', (
+      tester,
+    ) async {
+      final repo = FakePlaylistRepository(
+        initialPlaylists: [
+          Playlist(
+            id: 'p1',
+            name: 'My List',
+            url: 'https://example.com/list.m3u',
+            addedAt: DateTime.utc(2026, 12, 5, 10),
+            updatedAt: DateTime.utc(2026, 12, 5, 12),
+            channelCount: 5,
+          ),
+        ],
+      );
+      await pumpApp(
+        tester,
+        const PlaylistsPage(),
+        surfaceSize: const Size(1920, 1080),
+        playlistRepository: repo,
+        wrapInScaffold: false,
+      );
+
+      expect(
+        tester.getRect(find.byType(ListView)).width,
+        lessThanOrEqualTo(840),
+      );
       expect(tester.takeException(), isNull);
     });
   });
@@ -915,13 +1354,19 @@ void main() {
   });
 
   group('SortedByCategoryPage', () {
-    Future<void> pumpCategory(WidgetTester tester, Size size) async {
+    Future<void> pumpCategory(
+      WidgetTester tester,
+      Size size, {
+      List<NavigatorObserver> navigatorObservers = const [],
+      List<ChannelEntity>? channelsOverride,
+    }) async {
       setViewSize(tester, size);
 
-      final channels = [
-        _channel('Animax Asia', 'SG'),
-        _channel('Cartoon Network', 'US'),
-      ];
+      final channels = channelsOverride ??
+          [
+            _channel('Animax Asia', 'SG'),
+            _channel('Cartoon Network', 'US'),
+          ];
 
       await tester.pumpWidget(
         ProviderScope(
@@ -934,6 +1379,7 @@ void main() {
             ),
           ],
           child: MaterialApp(
+            navigatorObservers: navigatorObservers,
             home: SortedByCategoryPage(
               categoryId: 'general',
               categoryTitle: 'Animation',
@@ -973,6 +1419,94 @@ void main() {
         reason: 'the name column was collapsing to zero width',
       );
     });
+
+    testWidgets(
+      'landscape channel rows use FocusableTile and Enter pushes player route once',
+      (tester) async {
+        const playerChannel = MethodChannel('better_player_channel');
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          playerChannel,
+          (call) async {
+            if (call.method == 'create') {
+              return <String, dynamic>{'textureId': 1};
+            }
+            return null;
+          },
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            playerChannel,
+            null,
+          ),
+        );
+
+        final observer = _PushCountingObserver();
+        const mp4Channels = [
+          ChannelEntity(
+            id: 'Animax Asia',
+            name: 'Animax Asia',
+            altNames: [],
+            country: 'SG',
+            categories: ['general'],
+            isNsfw: false,
+            streams: [StreamEntity(url: 'https://a/live.mp4', title: 'a')],
+          ),
+          ChannelEntity(
+            id: 'Cartoon Network',
+            name: 'Cartoon Network',
+            altNames: [],
+            country: 'US',
+            categories: ['general'],
+            isNsfw: false,
+            streams: [StreamEntity(url: 'https://b/live.mp4', title: 'b')],
+          ),
+        ];
+
+        await pumpCategory(
+          tester,
+          _landscape,
+          navigatorObservers: [observer],
+          channelsOverride: mp4Channels,
+        );
+
+        final channelRowTile = find.ancestor(
+          of: find.text('Animax Asia').first,
+          matching: find.byType(FocusableTile),
+        );
+        expect(channelRowTile, findsOneWidget);
+
+        // Tab past the back IconButton into the first carousel FocusableTile.
+        final firstTileElement =
+            tester.element(find.byType(FocusableTile).first);
+        var steps = 0;
+        while (steps < 10) {
+          final focused = FocusManager.instance.primaryFocus?.context;
+          if (focused != null) {
+            var insideFirstTile = false;
+            focused.visitAncestorElements((ancestor) {
+              if (ancestor == firstTileElement) {
+                insideFirstTile = true;
+                return false;
+              }
+              return true;
+            });
+            if (insideFirstTile) break;
+          }
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          steps++;
+        }
+        expect(steps, lessThan(10));
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        await tester.pump();
+
+        expect(observer.pushCount, 1);
+        expect(find.byType(Player), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 
   group('SortedByCountryPage', () {
@@ -1012,5 +1546,85 @@ void main() {
       expect(find.text('10,469'), findsOneWidget, reason: 'the All card count');
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'at 1280x720, Tab+Enter on FavAllCard pushes route once and carousel flags use FocusableTile',
+      (tester) async {
+        final observer = _PushCountingObserver();
+        setViewSize(tester, const Size(1280, 720));
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sharedPreferencesProvider.overrideWithValue(
+                await mockPreferences(),
+              ),
+              channelRepositoryProvider.overrideWithValue(
+                _FakeChannelRepository([_channel('Alpha', 'US')]),
+              ),
+              countryRepositoryProvider.overrideWithValue(
+                _FakeCountryRepository(),
+              ),
+            ],
+            child: MaterialApp(
+              navigatorObservers: [observer],
+              home: const SortedByCountryPage(allChannelsCount: 1),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(milliseconds: 400));
+
+        // Carousel thumbnail and both FavAllCards wrap FocusableTile.
+        final flagTile = find.ancestor(
+          of: find.text('🇺🇸').first,
+          matching: find.byType(FocusableTile),
+        );
+        expect(flagTile, findsOneWidget);
+        final favTile = find.descendant(
+          of: find.byType(FavAllCard).first,
+          matching: find.byType(FocusableTile),
+        );
+        expect(favTile, findsOneWidget);
+
+        // Tab to the carousel flag first and verify Enter does not push a route.
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        final firstFocused = FocusManager.instance.primaryFocus?.context;
+        expect(firstFocused, isNotNull);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(observer.pushCount, 0);
+
+        // Continue tabbing to the FavAllCard ('Fav') and activate with Enter.
+        final favElement = tester.element(favTile);
+        var steps = 0;
+        while (steps < 20) {
+          final focused = FocusManager.instance.primaryFocus?.context;
+          if (focused != null) {
+            var insideFav = false;
+            focused.visitAncestorElements((ancestor) {
+              if (ancestor == favElement) {
+                insideFav = true;
+                return false;
+              }
+              return true;
+            });
+            if (insideFav) break;
+          }
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          steps++;
+        }
+        expect(steps, lessThan(20));
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+
+        expect(observer.pushCount, 1);
+        expect(find.byType(SavedChannelsPage), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

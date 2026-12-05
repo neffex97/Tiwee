@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:tiwee/presentation/widgets/focusable_tile.dart';
 
 /// Bottom bar shortcut on the live TV screen.
 ///
@@ -21,7 +22,9 @@ class FavAllCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return FocusableTile(
+      borderRadius: 17,
+      semanticLabel: text,
       onTap: onTap,
       child: Container(
         height: 50,

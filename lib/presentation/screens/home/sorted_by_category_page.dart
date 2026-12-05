@@ -11,6 +11,7 @@ import 'package:tiwee/presentation/widgets/channel_grid.dart';
 import 'package:tiwee/presentation/widgets/channel_logo.dart';
 import 'package:tiwee/presentation/widgets/channel_player.dart';
 import 'package:tiwee/presentation/widgets/error_view.dart';
+import 'package:tiwee/presentation/widgets/focusable_tile.dart';
 
 class SortedByCategoryPage extends ConsumerStatefulWidget {
   const SortedByCategoryPage({
@@ -226,7 +227,9 @@ class _ChannelRow extends StatelessWidget {
     final textColor =
         Colors.white.withValues(alpha: isSelected ? 0.7 : 0.3);
 
-    return GestureDetector(
+    return FocusableTile(
+      borderRadius: 20,
+      semanticLabel: channel.name,
       onTap: () => launchChannelPlayer(context, channel),
       child: Container(
         width: double.infinity,

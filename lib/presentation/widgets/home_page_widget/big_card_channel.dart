@@ -45,8 +45,14 @@ class BigCardChannels extends StatelessWidget {
               width: _iconExtent,
               child: icon.svg(),
             ),
-            _Title(text: text, isLiveCard: isLiveCard),
-            _CountRow(count: channelsCount, isLiveCard: isLiveCard),
+            Flexible(
+              flex: 3,
+              child: _Title(text: text, isLiveCard: isLiveCard),
+            ),
+            Flexible(
+              flex: 2,
+              child: _CountRow(count: channelsCount, isLiveCard: isLiveCard),
+            ),
           ],
         ),
       ),
@@ -65,48 +71,60 @@ class _Title extends StatelessWidget {
     const style = TextStyle(fontSize: 19, color: Colors.white);
 
     if (!isLiveCard) {
-      return Text(
-        text,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: style,
+      return LayoutBuilder(
+        builder: (context, constraints) => FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+            child: Text(
+              text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          ),
+        ),
       );
     }
 
     // "Live Tv" renders the first word as a badge; fall back to plain text if
     // the title is ever a single word.
     final words = text.split(' ');
-    return Row(
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(9),
-            color: Colors.red,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 1, horizontal: 7),
-            child: Text(
-              words.first,
-              style: const TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(9),
+              color: Colors.red,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 1, horizontal: 7),
+              child: Text(
+                words.first,
+                style: const TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
               ),
             ),
           ),
-        ),
-        if (words.length > 1) ...[
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
+          if (words.length > 1) ...[
+            const SizedBox(width: 8),
+            Text(
               words.sublist(1).join(' '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: style,
             ),
-          ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -126,23 +144,26 @@ class _CountRow extends StatelessWidget {
             ? Colors.redAccent
             : kPurple;
 
-    return Row(
-      children: [
-        Container(
-          width: 9,
-          height: 9,
-          decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 9,
+            height: 9,
+            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Text(
             '${NumberFormat.decimalPattern().format(count)} Channels',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 14, color: Colors.grey),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

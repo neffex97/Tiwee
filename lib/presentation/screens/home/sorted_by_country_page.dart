@@ -11,6 +11,7 @@ import 'package:tiwee/presentation/screens/home/country_channels.dart';
 import 'package:tiwee/presentation/screens/home/saved_channels_page.dart';
 import 'package:tiwee/presentation/widgets/channel_grid.dart';
 import 'package:tiwee/presentation/widgets/error_view.dart';
+import 'package:tiwee/presentation/widgets/focusable_tile.dart';
 import 'package:tiwee/presentation/widgets/main_appbar.dart';
 import 'package:tiwee/presentation/widgets/sorted_by_category_widget/fav_all_card.dart';
 
@@ -237,7 +238,9 @@ class _CountryBrowserState extends ConsumerState<_CountryBrowser> {
             carouselController: _carouselController,
             itemCount: widget.entries.length,
             itemBuilder: (context, index, realIndex) {
-              return GestureDetector(
+              return FocusableTile(
+                borderRadius: 16,
+                semanticLabel: widget.entries[index].name,
                 // Tapping a flag selects it rather than navigating, so the
                 // grid below is the reward for browsing.
                 onTap: () => _carouselController.animateToPage(index),

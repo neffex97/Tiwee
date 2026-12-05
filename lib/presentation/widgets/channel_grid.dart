@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/presentation/widgets/channel_player.dart';
+import 'package:tiwee/presentation/widgets/focusable_tile.dart';
 import 'package:tiwee/presentation/widgets/tv_card.dart';
 
 /// Lazily built, responsive grid of channels.
@@ -18,14 +19,17 @@ class ChannelGrid extends StatelessWidget {
     return GridView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
       physics: const BouncingScrollPhysics(),
+      cacheExtent: 600,
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 150,
+        maxCrossAxisExtent: 170,
         childAspectRatio: 0.85,
       ),
       itemCount: channels.length,
       itemBuilder: (context, index) {
         final channel = channels[index];
-        return GestureDetector(
+        return FocusableTile(
+          borderRadius: 16,
+          semanticLabel: channel.name,
           onTap: () => launchChannelPlayer(context, channel),
           child: TvCard(channel: channel),
         );

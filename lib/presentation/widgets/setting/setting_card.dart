@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:tiwee/core/theme/app_colors.dart';
+import 'package:tiwee/presentation/widgets/focusable_tile.dart';
 
 class SettingCard extends StatelessWidget {
   const SettingCard({
@@ -14,7 +15,8 @@ class SettingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return FocusableTile(
+      borderRadius: 20,
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
