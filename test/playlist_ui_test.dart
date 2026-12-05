@@ -9,6 +9,7 @@ import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/data/datasources/iptv_remote_data_source.dart';
 import 'package:tiwee/domain/entities/category_entity.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
+import 'package:tiwee/domain/entities/playlist_credentials.dart';
 import 'package:tiwee/domain/entities/playlist_entity.dart';
 import 'package:tiwee/domain/repositories/i_channel_repository.dart';
 import 'package:tiwee/domain/repositories/i_playlist_repository.dart';
@@ -24,23 +25,43 @@ Playlist _samplePlaylist({
   String id = 'p1',
   String name = 'My IPTV',
   String url = 'http://u:secret@example.com/list.m3u?password=secret',
+  PlaylistType type = PlaylistType.m3u,
   bool isAdult = false,
   int channelCount = 5,
   DateTime? updatedAt,
+  String? userAgent,
+  bool hasCredentials = false,
 }) {
   return Playlist(
     id: id,
     name: name,
     url: url,
+    type: type,
     isAdult: isAdult,
     addedAt: DateTime.utc(2026, 12, 5, 10),
     updatedAt: updatedAt ?? DateTime.utc(2026, 12, 5, 12),
     channelCount: channelCount,
+    userAgent: userAgent,
+    hasCredentials: hasCredentials,
   );
 }
 
 void _expectNoSecretAnywhere(WidgetTester tester, String secret) {
-  expect(find.textContaining(secret), findsNothing);
+  expect(
+    find.byWidgetPredicate((widget) {
+      if (widget is Text) {
+        return widget.data?.contains(secret) ?? false;
+      }
+      if (widget is RichText) {
+        return widget.text.toPlainText().contains(secret);
+      }
+      if (widget is EditableText) {
+        return !widget.obscureText && widget.controller.text.contains(secret);
+      }
+      return false;
+    }),
+    findsNothing,
+  );
   final root = tester.binding.renderViews.first.debugSemantics;
   if (root != null) {
     void visit(SemanticsNode node) {
@@ -555,6 +576,741 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'pasting userinfo in URL moves credentials, cleans URL, expands login, and shows http warning',
+      (tester) async {
+        final repo = FakePlaylistRepository();
+
+        await pumpApp(
+          tester,
+          const PlaylistsPage(),
+          playlistRepository: repo,
+          surfaceSize: _smallPortrait,
+          wrapInScaffold: false,
+        );
+
+        await tester.tap(find.widgetWithText(FilledButton, 'Add playlist'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('add-playlist-username-field')),
+          findsNothing,
+        );
+
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-url-field')),
+          'http://u:secretPass@h/l.m3u',
+        );
+        await tester.pumpAndSettle();
+
+        final urlField = tester.widget<TextField>(
+          find.byKey(const Key('add-playlist-url-field')),
+        );
+        final usernameField = tester.widget<TextField>(
+          find.byKey(const Key('add-playlist-username-field')),
+        );
+        final passwordField = tester.widget<TextField>(
+          find.byKey(const Key('add-playlist-password-field')),
+        );
+
+        expect(urlField.controller!.text, 'http://h/l.m3u');
+        expect(
+          urlField.controller!.selection,
+          const TextSelection.collapsed(offset: 'http://h/l.m3u'.length),
+        );
+        expect(usernameField.controller!.text, 'u');
+        expect(passwordField.controller!.text, 'secretPass');
+        expect(passwordField.obscureText, isTrue);
+        expect(
+          find.byKey(const Key('add-playlist-insecure-note')),
+          findsOneWidget,
+        );
+        expect(
+          find.text('This login will be sent without encryption.'),
+          findsOneWidget,
+        );
+        _expectNoSecretAnywhere(tester, 'secretPass');
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'pasting userinfo preserves already-typed password while stripping userinfo',
+      (tester) async {
+        final repo = FakePlaylistRepository();
+
+        await pumpApp(
+          tester,
+          const PlaylistsPage(),
+          playlistRepository: repo,
+          surfaceSize: _smallPortrait,
+          wrapInScaffold: false,
+        );
+
+        await tester.tap(find.widgetWithText(FilledButton, 'Add playlist'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Login (optional)'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-password-field')),
+          'typedSecret',
+        );
+        await tester.pump();
+
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-url-field')),
+          'https://pastedUser:pastedSecret@example.com/list.m3u',
+        );
+        await tester.pumpAndSettle();
+
+        final urlField = tester.widget<TextField>(
+          find.byKey(const Key('add-playlist-url-field')),
+        );
+        final usernameField = tester.widget<TextField>(
+          find.byKey(const Key('add-playlist-username-field')),
+        );
+        final passwordField = tester.widget<TextField>(
+          find.byKey(const Key('add-playlist-password-field')),
+        );
+
+        expect(urlField.controller!.text, 'https://example.com/list.m3u');
+        expect(usernameField.controller!.text, 'pastedUser');
+        expect(passwordField.controller!.text, 'typedSecret');
+        expect(
+          find.byKey(const Key('add-playlist-insecure-note')),
+          findsNothing,
+        );
+        _expectNoSecretAnywhere(tester, 'typedSecret');
+        _expectNoSecretAnywhere(tester, 'pastedSecret');
+      },
+    );
+
+    testWidgets(
+      'pasting second URL with login overwrites previously imported login and submits second login',
+      (tester) async {
+        final repo = FakePlaylistRepository();
+
+        await pumpApp(
+          tester,
+          const PlaylistsPage(),
+          playlistRepository: repo,
+          surfaceSize: _smallPortrait,
+          wrapInScaffold: false,
+        );
+
+        await tester.tap(find.widgetWithText(FilledButton, 'Add playlist'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-url-field')),
+          'https://a:pwA@hostA/l.m3u',
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-url-field')),
+          'https://b:pwB@hostB/l.m3u',
+        );
+        await tester.pumpAndSettle();
+
+        final urlField = tester.widget<TextField>(
+          find.byKey(const Key('add-playlist-url-field')),
+        );
+        final usernameField = tester.widget<TextField>(
+          find.byKey(const Key('add-playlist-username-field')),
+        );
+        final passwordField = tester.widget<TextField>(
+          find.byKey(const Key('add-playlist-password-field')),
+        );
+
+        expect(urlField.controller!.text, 'https://hostb/l.m3u');
+        expect(usernameField.controller!.text, 'b');
+        expect(passwordField.controller!.text, 'pwB');
+
+        await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+        await tester.pumpAndSettle();
+
+        expect(repo.addCalls, hasLength(1));
+        final call = repo.addCalls.single;
+        expect(call.url, 'https://hostb/l.m3u');
+        expect(
+          call.credentials,
+          const PlaylistCredentials(username: 'b', password: 'pwB'),
+        );
+        expect(call.credentials?.password, isNot(contains('pwA')));
+        expect(call.url, isNot(contains('pwA')));
+      },
+    );
+
+    testWidgets(
+      'pasting second URL keeps hand-edited login after initial URL import while stripping userinfo',
+      (tester) async {
+        final repo = FakePlaylistRepository();
+
+        await pumpApp(
+          tester,
+          const PlaylistsPage(),
+          playlistRepository: repo,
+          surfaceSize: _smallPortrait,
+          wrapInScaffold: false,
+        );
+
+        await tester.tap(find.widgetWithText(FilledButton, 'Add playlist'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-url-field')),
+          'https://a:pwA@hostA/l.m3u',
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-username-field')),
+          'handUser',
+        );
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-password-field')),
+          'handSecret',
+        );
+        await tester.pump();
+
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-url-field')),
+          'https://b:pwB@hostB/l.m3u',
+        );
+        await tester.pumpAndSettle();
+
+        final urlField = tester.widget<TextField>(
+          find.byKey(const Key('add-playlist-url-field')),
+        );
+        final usernameField = tester.widget<TextField>(
+          find.byKey(const Key('add-playlist-username-field')),
+        );
+        final passwordField = tester.widget<TextField>(
+          find.byKey(const Key('add-playlist-password-field')),
+        );
+
+        expect(urlField.controller!.text, 'https://hostb/l.m3u');
+        expect(usernameField.controller!.text, 'handUser');
+        expect(passwordField.controller!.text, 'handSecret');
+        _expectNoSecretAnywhere(tester, 'handSecret');
+        _expectNoSecretAnywhere(tester, 'pwB');
+      },
+    );
+
+    testWidgets(
+      'replacing pasted URL with plain address keeps imported login on same origin and clears it on different origin',
+      (tester) async {
+        final repo = FakePlaylistRepository();
+
+        await pumpApp(
+          tester,
+          const PlaylistsPage(),
+          playlistRepository: repo,
+          surfaceSize: _smallPortrait,
+          wrapInScaffold: false,
+        );
+
+        await tester.tap(find.widgetWithText(FilledButton, 'Add playlist'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-url-field')),
+          'https://a:pwA@hosta.example/l.m3u',
+        );
+        await tester.pumpAndSettle();
+
+        // Same origin, different path -> keeps imported login.
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-url-field')),
+          'https://hosta.example/other.m3u',
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          tester
+              .widget<TextField>(
+                find.byKey(const Key('add-playlist-username-field')),
+              )
+              .controller!
+              .text,
+          'a',
+        );
+        expect(
+          tester
+              .widget<TextField>(
+                find.byKey(const Key('add-playlist-password-field')),
+              )
+              .controller!
+              .text,
+          'pwA',
+        );
+
+        // Different origin without userinfo -> clears imported login.
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-url-field')),
+          'https://other.example/l.m3u',
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          tester
+              .widget<TextField>(
+                find.byKey(const Key('add-playlist-username-field')),
+              )
+              .controller!
+              .text,
+          isEmpty,
+        );
+        expect(
+          tester
+              .widget<TextField>(
+                find.byKey(const Key('add-playlist-password-field')),
+              )
+              .controller!
+              .text,
+          isEmpty,
+        );
+      },
+    );
+
+    testWidgets(
+      'pasting malformed userinfo strips it from URL field, shows error, leaves login empty, and allows submit after editing',
+      (tester) async {
+        final repo = FakePlaylistRepository();
+
+        await pumpApp(
+          tester,
+          const PlaylistsPage(),
+          playlistRepository: repo,
+          surfaceSize: _smallPortrait,
+          wrapInScaffold: false,
+        );
+
+        await tester.tap(find.widgetWithText(FilledButton, 'Add playlist'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-url-field')),
+          'https://u:secretPass%FF@h/l.m3u',
+        );
+        await tester.pumpAndSettle();
+
+        final urlField = tester.widget<TextField>(
+          find.byKey(const Key('add-playlist-url-field')),
+        );
+        final usernameField = tester.widget<TextField>(
+          find.byKey(const Key('add-playlist-username-field')),
+        );
+        final passwordField = tester.widget<TextField>(
+          find.byKey(const Key('add-playlist-password-field')),
+        );
+
+        expect(urlField.controller!.text, 'https://h/l.m3u');
+        expect(urlField.controller!.text, isNot(contains('secretPass')));
+        expect(urlField.controller!.text, isNot(contains('u:')));
+        expect(usernameField.controller!.text, isEmpty);
+        expect(passwordField.controller!.text, isEmpty);
+        expect(
+          find.text(
+            'The login in that address could not be read. Enter it in the Login fields instead.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('secretPass'), findsNothing);
+        _expectNoSecretAnywhere(tester, 'secretPass');
+
+        // Submission is blocked while the error is shown.
+        await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+        await tester.pump();
+        expect(repo.addCalls, isEmpty);
+        expect(
+          find.text(
+            'The login in that address could not be read. Enter it in the Login fields instead.',
+          ),
+          findsOneWidget,
+        );
+
+        // Editing the URL clears the error and allows normal submission.
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-url-field')),
+          'https://h/l2.m3u',
+        );
+        await tester.pump();
+        expect(
+          find.text(
+            'The login in that address could not be read. Enter it in the Login fields instead.',
+          ),
+          findsNothing,
+        );
+
+        await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+        await tester.pumpAndSettle();
+        expect(repo.addCalls, hasLength(1));
+        expect(repo.addCalls.single.url, 'https://h/l2.m3u');
+        expect(repo.addCalls.single.credentials, isNull);
+      },
+    );
+
+    testWidgets(
+      'mode switch shows/hides fields, clears errors, preserves text, and submits Xtream',
+      (tester) async {
+        final repo = FakePlaylistRepository();
+
+        await pumpApp(
+          tester,
+          const PlaylistsPage(),
+          playlistRepository: repo,
+          surfaceSize: _smallPortrait,
+          wrapInScaffold: false,
+        );
+
+        await tester.tap(find.widgetWithText(FilledButton, 'Add playlist'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Playlist URL'), findsOneWidget);
+        expect(
+          find.byKey(const Key('add-playlist-username-field')),
+          findsNothing,
+        );
+
+        // Trigger validation error in M3U mode after typing name.
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-name-field')),
+          'My Server',
+        );
+        await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+        await tester.pump();
+        expect(find.text('Enter a playlist URL.'), findsOneWidget);
+
+        // Switch to Xtream Codes: errors clear, name stays, login fields show.
+        await tester.tap(find.text('Xtream Codes'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Enter a playlist URL.'), findsNothing);
+        expect(find.text('Server address'), findsOneWidget);
+        expect(
+          find.byKey(const Key('add-playlist-username-field')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('add-playlist-password-field')),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<TextField>(
+                find.byKey(const Key('add-playlist-name-field')),
+              )
+              .controller!
+              .text,
+          'My Server',
+        );
+
+        // Missing username & password in Xtream shows inline errors, no repo call.
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-url-field')),
+          'http://panel.example.com:8080',
+        );
+        await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+        await tester.pump();
+
+        expect(find.text('Enter your username.'), findsOneWidget);
+        expect(find.text('Enter your password.'), findsOneWidget);
+        expect(repo.addCalls, isEmpty);
+
+        // Fill username and password -> insecure note appears for http://.
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-username-field')),
+          ' alice ',
+        );
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-password-field')),
+          'xtreamSecret',
+        );
+        await tester.pump();
+
+        expect(
+          find.byKey(const Key('add-playlist-insecure-note')),
+          findsOneWidget,
+        );
+        _expectNoSecretAnywhere(tester, 'xtreamSecret');
+
+        await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+        await tester.pumpAndSettle();
+
+        expect(repo.addCalls, hasLength(1));
+        final call = repo.addCalls.single;
+        expect(call.name, 'My Server');
+        expect(call.url, 'http://panel.example.com:8080');
+        expect(call.type, PlaylistType.xtream);
+        expect(
+          call.credentials,
+          const PlaylistCredentials(
+            username: 'alice',
+            password: 'xtreamSecret',
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'M3U login forwards credentials, supports empty password, toggles visibility, and rejects password without username',
+      (tester) async {
+        final repo = FakePlaylistRepository();
+
+        await pumpApp(
+          tester,
+          const PlaylistsPage(),
+          playlistRepository: repo,
+          surfaceSize: _smallPortrait,
+          wrapInScaffold: false,
+        );
+
+        await tester.tap(find.widgetWithText(FilledButton, 'Add playlist'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-url-field')),
+          'https://example.com/list.m3u',
+        );
+        await tester.tap(find.text('Login (optional)'));
+        await tester.pumpAndSettle();
+
+        // Password without username -> inline error.
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-password-field')),
+          'onlyPass',
+        );
+        await tester.pump();
+        expect(
+          find.byKey(const Key('add-playlist-insecure-note')),
+          findsNothing,
+        );
+
+        await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+        await tester.pump();
+        expect(find.text('Enter the username too.'), findsOneWidget);
+        expect(repo.addCalls, isEmpty);
+
+        // Eye toggle reveals password, then hides it again.
+        expect(
+          tester
+              .widget<TextField>(
+                find.byKey(const Key('add-playlist-password-field')),
+              )
+              .obscureText,
+          isTrue,
+        );
+        await tester.ensureVisible(find.byTooltip('Show password'));
+        await tester.tap(find.byTooltip('Show password'));
+        await tester.pump();
+        expect(
+          tester
+              .widget<TextField>(
+                find.byKey(const Key('add-playlist-password-field')),
+              )
+              .obscureText,
+          isFalse,
+        );
+        await tester.ensureVisible(find.byTooltip('Hide password'));
+        await tester.tap(find.byTooltip('Hide password'));
+        await tester.pump();
+        expect(
+          tester
+              .widget<TextField>(
+                find.byKey(const Key('add-playlist-password-field')),
+              )
+              .obscureText,
+          isTrue,
+        );
+
+        // Username with empty password is valid in M3U mode.
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-username-field')),
+          ' user1 ',
+        );
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-password-field')),
+          '',
+        );
+        await tester.ensureVisible(find.text('Advanced'));
+        await tester.tap(find.text('Advanced'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-useragent-field')),
+          'VLC/3.0.20',
+        );
+
+        await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+        await tester.pumpAndSettle();
+
+        expect(repo.addCalls, hasLength(1));
+        final call = repo.addCalls.single;
+        expect(call.type, PlaylistType.m3u);
+        expect(
+          call.credentials,
+          const PlaylistCredentials(username: 'user1', password: ''),
+        );
+        expect(call.userAgent, 'VLC/3.0.20');
+      },
+    );
+
+    testWidgets(
+      'add dialog keeps typed fields on failure and never exposes password',
+      (tester) async {
+        final repo = FakePlaylistRepository()
+          ..addError = const PlaylistException(
+            'The provider rejected the login. Check your username and password.',
+          );
+
+        await pumpApp(
+          tester,
+          const PlaylistsPage(),
+          playlistRepository: repo,
+          surfaceSize: _smallPortrait,
+          wrapInScaffold: false,
+        );
+
+        await tester.tap(find.widgetWithText(FilledButton, 'Add playlist'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-name-field')),
+          'Private List',
+        );
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-url-field')),
+          'https://example.com/list.m3u',
+        );
+        await tester.tap(find.text('Login (optional)'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-username-field')),
+          'bob',
+        );
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-password-field')),
+          'secretBob',
+        );
+
+        await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text(
+            'The provider rejected the login. Check your username and password.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(
+          tester
+              .widget<TextField>(
+                find.byKey(const Key('add-playlist-username-field')),
+              )
+              .controller!
+              .text,
+          'bob',
+        );
+        expect(
+          tester
+              .widget<TextField>(
+                find.byKey(const Key('add-playlist-password-field')),
+              )
+              .controller!
+              .text,
+          'secretBob',
+        );
+        _expectNoSecretAnywhere(tester, 'secretBob');
+      },
+    );
+
+    testWidgets(
+      'row shows lock icon when hasCredentials, Xtream suffix, Edit login menu item, and auth refresh snackbar',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          final repo = FakePlaylistRepository(
+            initialPlaylists: [
+              _samplePlaylist(
+                name: 'Protected Xtream',
+                url: 'https://panel.example.com:8080',
+                type: PlaylistType.xtream,
+                hasCredentials: true,
+              ),
+              _samplePlaylist(
+                id: 'p2',
+                name: 'Open M3U',
+                url: 'https://open.example.com/list.m3u',
+              ),
+            ],
+            initialCredentials: {
+              'p1': const PlaylistCredentials(
+                username: 'alice',
+                password: 'xtreamPassword',
+              ),
+            },
+          )..refreshErrors['p1'] = const PlaylistException(
+              'The saved login for this playlist is missing. Choose Edit login to enter it again.',
+            );
+
+          await pumpApp(
+            tester,
+            const PlaylistsPage(),
+            playlistRepository: repo,
+            surfaceSize: _smallPortrait,
+            wrapInScaffold: false,
+          );
+
+          expect(find.byIcon(Icons.lock_outline), findsOneWidget);
+          expect(
+            tester.widget<Icon>(find.byIcon(Icons.lock_outline)).semanticLabel,
+            'Login saved',
+          );
+          expect(find.bySemanticsLabel(RegExp('Login saved')), findsOneWidget);
+          expect(find.text('panel.example.com • Xtream'), findsOneWidget);
+          expect(find.text('open.example.com'), findsOneWidget);
+          _expectNoSecretAnywhere(tester, 'xtreamPassword');
+
+          // Refresh error snackbar shows missing-login guidance verbatim.
+          await tester.tap(find.byKey(const Key('playlist-menu-p1')));
+          await tester.pumpAndSettle();
+          expect(find.text('Edit login'), findsOneWidget);
+          await tester.tap(find.text('Refresh'));
+          await tester.pumpAndSettle();
+
+          expect(
+            find.text(
+              'The saved login for this playlist is missing. Choose Edit login to enter it again.',
+            ),
+            findsOneWidget,
+          );
+
+          // Edit login opens dialog prefilled.
+          await tester.tap(find.byKey(const Key('playlist-menu-p1')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Edit login'));
+          await tester.pumpAndSettle();
+
+          expect(find.text('Edit login'), findsOneWidget);
+          expect(
+            tester
+                .widget<TextField>(
+                  find.byKey(const Key('edit-login-username-field')),
+                )
+                .controller!
+                .text,
+            'alice',
+          );
+          _expectNoSecretAnywhere(tester, 'xtreamPassword');
+        } finally {
+          semantics.dispose();
+        }
+      },
+    );
   });
 
   group('Menu My playlists card', () {
@@ -781,5 +1537,122 @@ void main() {
         },
       );
     }
+  });
+  group('pasted login binding per field', () {
+    Future<FakePlaylistRepository> openAddDialog(WidgetTester tester) async {
+      final repo = FakePlaylistRepository();
+      await pumpApp(
+        tester,
+        const PlaylistsPage(),
+        playlistRepository: repo,
+        surfaceSize: _smallPortrait,
+        wrapInScaffold: false,
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Add playlist'));
+      await tester.pumpAndSettle();
+      return repo;
+    }
+
+    testWidgets(
+      'hand-editing only the username keeps the imported password bound to its origin',
+      (tester) async {
+        final repo = await openAddDialog(tester);
+        final urlFinder = find.byKey(const Key('add-playlist-url-field'));
+
+        await tester.enterText(urlFinder, 'https://a:pwA@hosta.example/l.m3u');
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-username-field')),
+          'a2',
+        );
+        await tester.pumpAndSettle();
+
+        // Move to another origin: the still-bound password must not follow.
+        await tester.enterText(urlFinder, 'https://hostb.example/l.m3u');
+        await tester.pumpAndSettle();
+
+        final username = tester.widget<TextField>(
+          find.byKey(const Key('add-playlist-username-field')),
+        );
+        final password = tester.widget<TextField>(
+          find.byKey(const Key('add-playlist-password-field')),
+        );
+        expect(username.controller!.text, 'a2');
+        expect(password.controller!.text, isEmpty);
+
+        await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+        await tester.pumpAndSettle();
+
+        expect(repo.addCalls, hasLength(1));
+        expect(repo.addCalls.single.url, 'https://hostb.example/l.m3u');
+        expect(repo.addCalls.single.credentials?.username, 'a2');
+        expect(repo.addCalls.single.credentials?.password, isEmpty);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'a password imported from a pasted URL is masked even after Show password',
+      (tester) async {
+        await openAddDialog(tester);
+        final urlFinder = find.byKey(const Key('add-playlist-url-field'));
+
+        await tester.enterText(urlFinder, 'https://a:pwA@hosta.example/l.m3u');
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Show password'));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<TextField>(
+                find.byKey(const Key('add-playlist-password-field')),
+              )
+              .obscureText,
+          isFalse,
+        );
+
+        await tester.enterText(urlFinder, 'https://b:pwB@hostb.example/l.m3u');
+        await tester.pumpAndSettle();
+
+        final password = tester.widget<TextField>(
+          find.byKey(const Key('add-playlist-password-field')),
+        );
+        expect(password.controller!.text, 'pwB');
+        expect(password.obscureText, isTrue);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'entering a login by hand resolves the malformed-login error',
+      (tester) async {
+        final repo = await openAddDialog(tester);
+
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-url-field')),
+          'https://u:secretPass%FF@h.example/l.m3u',
+        );
+        await tester.pumpAndSettle();
+
+        const message =
+            'The login in that address could not be read. Enter it in the Login fields instead.';
+        expect(find.text(message), findsOneWidget);
+        _expectNoSecretAnywhere(tester, 'secretPass');
+
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-username-field')),
+          'user',
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(message), findsNothing);
+
+        await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+        await tester.pumpAndSettle();
+
+        expect(repo.addCalls, hasLength(1));
+        expect(repo.addCalls.single.url, 'https://h.example/l.m3u');
+        expect(repo.addCalls.single.credentials?.username, 'user');
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

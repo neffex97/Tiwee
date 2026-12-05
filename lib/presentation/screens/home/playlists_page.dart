@@ -10,8 +10,9 @@ import 'package:tiwee/domain/entities/playlist_entity.dart';
 import 'package:tiwee/domain/repositories/i_playlist_repository.dart';
 import 'package:tiwee/presentation/screens/home/playlist_channels_page.dart';
 import 'package:tiwee/presentation/widgets/playlist/add_playlist_dialog.dart';
+import 'package:tiwee/presentation/widgets/playlist/edit_login_dialog.dart';
 
-enum _PlaylistRowAction { refresh, rename, delete }
+enum _PlaylistRowAction { refresh, rename, editLogin, delete }
 
 /// Lists the user's visible M3U playlists and lets them add, refresh, rename,
 /// or remove entries.
@@ -207,6 +208,8 @@ class PlaylistsPage extends ConsumerWidget {
                                   _refreshOne(context, ref, playlist);
                                 case _PlaylistRowAction.rename:
                                   _renamePlaylist(context, ref, playlist);
+                                case _PlaylistRowAction.editLogin:
+                                  showEditLoginDialog(context, ref, playlist);
                                 case _PlaylistRowAction.delete:
                                   _deletePlaylist(context, ref, playlist);
                               }
@@ -247,6 +250,8 @@ class _PlaylistCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final host = playlist.host.isEmpty ? 'Unknown host' : playlist.host;
+    final hostLine =
+        playlist.type == PlaylistType.xtream ? '$host • Xtream' : host;
     final meta =
         '${_channelCountLabel(playlist.channelCount)} • ${_updatedLabel(playlist.updatedAt)}';
 
@@ -308,14 +313,29 @@ class _PlaylistCard extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      host,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 13,
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            hostLine,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                        if (playlist.hasCredentials) ...[
+                          const SizedBox(width: 6),
+                          const Icon(
+                            Icons.lock_outline,
+                            size: 14,
+                            color: Colors.white70,
+                            semanticLabel: 'Login saved',
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -343,6 +363,10 @@ class _PlaylistCard extends StatelessWidget {
                   PopupMenuItem(
                     value: _PlaylistRowAction.rename,
                     child: Text('Rename'),
+                  ),
+                  PopupMenuItem(
+                    value: _PlaylistRowAction.editLogin,
+                    child: Text('Edit login'),
                   ),
                   PopupMenuItem(
                     value: _PlaylistRowAction.delete,
