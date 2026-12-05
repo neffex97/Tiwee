@@ -19,6 +19,8 @@ import 'package:tiwee/presentation/screens/home/saved_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/setting.dart';
 import 'package:tiwee/presentation/screens/home/sorted_by_category_page.dart';
 import 'package:tiwee/presentation/screens/home/sorted_by_country_page.dart';
+import 'package:tiwee/presentation/shell/app_destination.dart';
+import 'package:tiwee/presentation/shell/app_shell.dart';
 import 'package:tiwee/presentation/widgets/channel_grid.dart';
 import 'package:tiwee/presentation/widgets/home_page_widget/big_card_channel.dart';
 import 'package:tiwee/presentation/widgets/setting/setting_card.dart';
@@ -108,8 +110,13 @@ class _PendingUpdateChecker extends UpdateChecker {
 
 void main() {
   group('HomePage navigation', () {
-    Future<void> pumpHome(WidgetTester tester) async {
-      setViewSize(tester, _portrait);
+    Future<void> pumpHome(
+      WidgetTester tester, {
+      Size size = _portrait,
+      DateTime Function()? now,
+      FakePlaylistRepository? playlistRepository,
+    }) async {
+      setViewSize(tester, size);
 
       await tester.pumpWidget(
         ProviderScope(
@@ -123,58 +130,17 @@ void main() {
             categoryRepositoryProvider.overrideWithValue(
               _FakeCategoryRepository(),
             ),
+            playlistRepositoryProvider.overrideWithValue(
+              playlistRepository ?? FakePlaylistRepository(),
+            ),
           ],
-          child: const MaterialApp(home: HomePage()),
+          child: MaterialApp(home: HomePage(now: now)),
         ),
       );
       await tester.pumpAndSettle();
     }
 
-    testWidgets('animates from the menu to settings', (tester) async {
-      await pumpHome(tester);
-
-      expect(find.byType(Menu), findsOneWidget);
-      expect(find.byType(Setting), findsNothing);
-
-      await tester.tap(find.byKey(const Key('settings-toggle-button')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-
-      final rotatingGear = tester.widget<RotationTransition>(
-        find.byKey(const Key('settings-toggle-rotation')),
-      );
-      expect(rotatingGear.turns.value, greaterThan(0));
-      expect(rotatingGear.turns.value, lessThan(1));
-      expect(find.byType(Menu), findsOneWidget);
-      expect(find.byType(Setting), findsNothing);
-
-      await tester.pump(const Duration(milliseconds: 250));
-      await tester.pump();
-      expect(find.byType(Menu), findsOneWidget);
-      expect(find.byType(Setting), findsOneWidget);
-
-      await tester.pumpAndSettle();
-      expect(find.byType(Menu), findsNothing);
-      expect(find.byType(Setting), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('settings-toggle-button')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-
-      expect(find.byType(Menu), findsNothing);
-      expect(find.byType(Setting), findsOneWidget);
-
-      await tester.pump(const Duration(milliseconds: 250));
-      await tester.pump();
-      expect(find.byType(Menu), findsOneWidget);
-      expect(find.byType(Setting), findsOneWidget);
-
-      await tester.pumpAndSettle();
-      expect(find.byType(Menu), findsOneWidget);
-      expect(find.byType(Setting), findsNothing);
-    });
-
-    testWidgets('requires a second back press to exit', (tester) async {
+    List<MethodCall> recordPlatformCalls(WidgetTester tester) {
       final platformCalls = <MethodCall>[];
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         SystemChannels.platform,
@@ -189,26 +155,503 @@ void main() {
           null,
         ),
       );
+      return platformCalls;
+    }
 
+    testWidgets(
+      'navigates from Home to Settings with an inert outgoing fade',
+      (tester) async {
+        await pumpHome(tester);
+
+        expect(find.byType(Menu), findsOneWidget);
+        expect(find.byType(Setting), findsNothing);
+
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const Key('app-shell-navigation-bar')),
+            matching: find.text('Settings'),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(find.byType(Menu), findsOneWidget);
+        expect(find.byType(Setting), findsOneWidget);
+
+        final outgoingExcludeFocus = tester.widget<ExcludeFocus>(
+          find
+              .ancestor(
+                of: find.byType(Menu),
+                matching: find.byType(ExcludeFocus),
+              )
+              .first,
+        );
+        expect(outgoingExcludeFocus.excluding, isTrue);
+
+        // Tabbing during the fade must never move focus into the outgoing Menu.
+        final menuElement = tester.element(find.byType(Menu));
+        for (var i = 0; i < 6; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          final focusedContext = FocusManager.instance.primaryFocus?.context;
+          if (focusedContext != null) {
+            var insideMenu = false;
+            focusedContext.visitAncestorElements((ancestor) {
+              if (ancestor == menuElement) {
+                insideMenu = true;
+                return false;
+              }
+              return true;
+            });
+            expect(insideMenu, isFalse);
+          }
+        }
+
+        await tester.pumpAndSettle();
+        expect(find.byType(Menu), findsNothing);
+        expect(find.byType(Setting), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Back from Settings returns to Home without snackbar; Back twice on Home exits',
+      (tester) async {
+        final platformCalls = recordPlatformCalls(tester);
+        var currentTime = DateTime.utc(2026, 12, 6, 12);
+
+        await pumpHome(tester, now: () => currentTime);
+        platformCalls.clear();
+
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const Key('app-shell-navigation-bar')),
+            matching: find.text('Settings'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(Setting), findsOneWidget);
+
+        // Back from a non-Home destination returns to Home with no snackbar.
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+
+        expect(find.byType(Menu), findsOneWidget);
+        expect(find.byType(Setting), findsNothing);
+        expect(find.text('Press back again to exit Tiwee.'), findsNothing);
+        expect(
+          platformCalls.where((call) => call.method == 'SystemNavigator.pop'),
+          isEmpty,
+        );
+
+        // First Back on Home shows exit snackbar.
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        expect(find.text('Press back again to exit Tiwee.'), findsOneWidget);
+        expect(
+          platformCalls.where((call) => call.method == 'SystemNavigator.pop'),
+          isEmpty,
+        );
+
+        // After 3 seconds, Back only re-shows the snackbar.
+        currentTime = currentTime.add(const Duration(seconds: 3));
+        await tester.pump(const Duration(seconds: 3));
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+
+        expect(find.text('Press back again to exit Tiwee.'), findsOneWidget);
+        expect(
+          platformCalls.where((call) => call.method == 'SystemNavigator.pop'),
+          isEmpty,
+        );
+
+        // Second Back within 2 seconds invokes SystemNavigator.pop once.
+        currentTime = currentTime.add(const Duration(seconds: 1));
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+
+        expect(
+          platformCalls.where((call) => call.method == 'SystemNavigator.pop'),
+          hasLength(1),
+        );
+      },
+    );
+
+    testWidgets(
+      'changing destination clears the exit-confirmation timer and hides the snackbar',
+      (tester) async {
+        final platformCalls = recordPlatformCalls(tester);
+        var currentTime = DateTime.utc(2026, 12, 6, 12);
+
+        await pumpHome(tester, now: () => currentTime);
+        platformCalls.clear();
+
+        // First Back on Home shows the exit snackbar and arms the timer.
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        expect(find.text('Press back again to exit Tiwee.'), findsOneWidget);
+
+        // Tapping another destination clears the timer and hides the snackbar.
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const Key('app-shell-navigation-bar')),
+            matching: find.text('Saved'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Press back again to exit Tiwee.'), findsNothing);
+
+        // Returning to Home within 2 s must not inherit the old timer.
+        currentTime = currentTime.add(const Duration(milliseconds: 500));
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const Key('app-shell-navigation-bar')),
+            matching: find.text('Home'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        currentTime = currentTime.add(const Duration(milliseconds: 500));
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+
+        expect(find.text('Press back again to exit Tiwee.'), findsOneWidget);
+        expect(
+          platformCalls.where((call) => call.method == 'SystemNavigator.pop'),
+          isEmpty,
+        );
+
+        // A second Back within 2 s invokes SystemNavigator.pop once.
+        currentTime = currentTime.add(const Duration(seconds: 1));
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+
+        expect(
+          platformCalls.where((call) => call.method == 'SystemNavigator.pop'),
+          hasLength(1),
+        );
+      },
+    );
+
+    testWidgets(
+      'shows NavigationBar on compact and NavigationRail on medium/expanded',
+      (tester) async {
+        await pumpHome(tester);
+        expect(
+          find.byKey(const Key('app-shell-navigation-bar')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('app-shell-navigation-rail')),
+          findsNothing,
+        );
+
+        await pumpHome(tester, size: const Size(874, 402));
+        expect(find.byKey(const Key('app-shell-navigation-bar')), findsNothing);
+        expect(
+          find.byKey(const Key('app-shell-navigation-rail')),
+          findsOneWidget,
+        );
+
+        await pumpHome(tester, size: const Size(1280, 720));
+        expect(find.byKey(const Key('app-shell-navigation-bar')), findsNothing);
+        final expandedRail = tester.widget<NavigationRail>(
+          find.byKey(const Key('app-shell-navigation-rail')),
+        );
+        expect(expandedRail.extended, isTrue);
+        expect(find.text('Settings'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'short windows (< 480 high) keep rail icon-only with tooltips at all widths',
+      (tester) async {
+        for (final size in const [Size(874, 402), Size(1920, 400)]) {
+          await pumpHome(tester, size: size);
+
+          final rail = tester.widget<NavigationRail>(
+            find.byKey(const Key('app-shell-navigation-rail')),
+          );
+          expect(rail.labelType, NavigationRailLabelType.none);
+          expect(rail.extended, isFalse);
+
+          for (final destination in AppDestination.values) {
+            expect(
+              find.descendant(
+                of: find.byKey(const Key('app-shell-navigation-rail')),
+                matching: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is Tooltip && widget.message == destination.label,
+                ),
+              ),
+              findsOneWidget,
+              reason: 'Missing tooltip for ${destination.label} at $size',
+            );
+          }
+        }
+      },
+    );
+
+    testWidgets(
+      'resizing across 500 -> 900 -> 1300 -> 500 preserves destination, state, scroll offset, and focus',
+      (tester) async {
+        // Keep height > width so Menu's existing OrientationBuilder stays
+        // vertical while crossing shell breakpoints.
+        await pumpHome(tester, size: const Size(500, 1400));
+
+        await tester.drag(find.byType(GridView), const Offset(0, -250));
+        await tester.pumpAndSettle();
+
+        final initialState = tester.state(find.byType(Menu));
+        final scrollable = tester.state<ScrollableState>(
+          find.byType(Scrollable),
+        );
+        final initialOffset = scrollable.position.pixels;
+        expect(initialOffset, greaterThan(0));
+
+        for (final width in const [900.0, 1300.0, 500.0]) {
+          tester.view.physicalSize = Size(width, 1400);
+          await tester.pump();
+
+          expect(tester.state(find.byType(Menu)), same(initialState));
+          expect(
+            tester
+                .state<ScrollableState>(find.byType(Scrollable))
+                .position
+                .pixels,
+            initialOffset,
+          );
+          final container = ProviderScope.containerOf(
+            tester.element(find.byType(HomePage)),
+          );
+          expect(container.read(appDestinationProvider), AppDestination.home);
+        }
+
+        // Verify selected non-Home destination and keyboard focus also survive.
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const Key('app-shell-navigation-bar')),
+            matching: find.text('Playlists'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final addButtonFinder = find.widgetWithText(
+          FilledButton,
+          'Add playlist',
+        );
+        final addButtonFocus = Focus.of(tester.element(addButtonFinder));
+        while (!addButtonFocus.hasFocus) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+        }
+        final focusedNode = FocusManager.instance.primaryFocus;
+        expect(focusedNode, isNotNull);
+        expect(addButtonFocus.hasFocus, isTrue);
+
+        for (final width in const [900.0, 1300.0, 500.0]) {
+          tester.view.physicalSize = Size(width, 1400);
+          await tester.pump();
+
+          final container = ProviderScope.containerOf(
+            tester.element(find.byType(HomePage)),
+          );
+          expect(
+            container.read(appDestinationProvider),
+            AppDestination.playlists,
+          );
+          expect(FocusManager.instance.primaryFocus, same(focusedNode));
+          expect(focusedNode!.hasFocus, isTrue);
+        }
+      },
+    );
+
+    testWidgets('pushed route Back pops only that route', (tester) async {
       await pumpHome(tester);
-      platformCalls.clear();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('app-shell-navigation-bar')),
+          matching: find.text('Settings'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Parental'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ParentalControlPage), findsOneWidget);
 
       await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ParentalControlPage), findsNothing);
+      expect(find.byType(Setting), findsOneWidget);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(HomePage)),
+      );
+      expect(container.read(appDestinationProvider), AppDestination.settings);
+    });
+
+    testWidgets(
+      'Saved destination shows embedded SavedChannelsPage without back arrow and Back returns Home',
+      (tester) async {
+        setViewSize(tester, _portrait);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sharedPreferencesProvider.overrideWithValue(
+                await mockPreferences({
+                  'favourite_channel_ids': ['Alpha'],
+                }),
+              ),
+              channelRepositoryProvider.overrideWithValue(
+                _FakeChannelRepository([_channel('Alpha', 'US')]),
+              ),
+              categoryRepositoryProvider.overrideWithValue(
+                _FakeCategoryRepository(),
+              ),
+              playlistRepositoryProvider.overrideWithValue(
+                FakePlaylistRepository(),
+              ),
+            ],
+            child: const MaterialApp(home: HomePage()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final navBar = find.byKey(const Key('app-shell-navigation-bar'));
+        expect(
+          find.descendant(of: navBar, matching: find.text('1')),
+          findsOneWidget,
+        );
+
+        await tester.tap(
+          find.descendant(of: navBar, matching: find.text('Saved')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(SavedChannelsPage), findsOneWidget);
+        expect(find.byIcon(Icons.arrow_back), findsNothing);
+        expect(find.text('Saved shows'), findsOneWidget);
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(Menu), findsOneWidget);
+        expect(find.byType(SavedChannelsPage), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'notched phone keeps bottom bar flush with bottom and insets body top >= 47 without double bottom padding',
+      (tester) async {
+        setViewSize(tester, _portrait);
+        tester.view
+          ..padding = const FakeViewPadding(top: 47, bottom: 34)
+          ..viewPadding = const FakeViewPadding(top: 47, bottom: 34);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sharedPreferencesProvider.overrideWithValue(
+                await mockPreferences(),
+              ),
+              channelRepositoryProvider.overrideWithValue(
+                _FakeChannelRepository([_channel('Alpha', 'US')]),
+              ),
+              categoryRepositoryProvider.overrideWithValue(
+                _FakeCategoryRepository(),
+              ),
+              playlistRepositoryProvider.overrideWithValue(
+                FakePlaylistRepository(),
+              ),
+            ],
+            child: const MaterialApp(home: HomePage()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final barRect = tester.getRect(
+          find.byKey(const Key('app-shell-navigation-bar')),
+        );
+        final menuRect = tester.getRect(find.byType(Menu));
+
+        expect(barRect.bottom, _portrait.height);
+        expect(menuRect.top, greaterThanOrEqualTo(47));
+        expect(menuRect.bottom, lessThanOrEqualTo(barRect.top));
+      },
+    );
+
+    testWidgets(
+      'navigation rail respects system safe area on landscape cutout and portrait tablet',
+      (tester) async {
+        tester.view
+          ..padding = const FakeViewPadding(
+            left: 47,
+            right: 47,
+            bottom: 21,
+          )
+          ..viewPadding = const FakeViewPadding(
+            left: 47,
+            right: 47,
+            bottom: 21,
+          );
+        await pumpHome(tester, size: _landscape);
+
+        final railRect = tester.getRect(
+          find.byKey(const Key('app-shell-navigation-rail')),
+        );
+        final dividerWidth = tester
+            .getSize(
+              find
+                  .descendant(
+                    of: find.byType(AppShell),
+                    matching: find.byType(VerticalDivider),
+                  )
+                  .first,
+            )
+            .width;
+        final bodyRect = tester.getRect(find.byType(Menu));
+
+        expect(railRect.left, greaterThanOrEqualTo(47));
+        expect(railRect.bottom, lessThanOrEqualTo(_landscape.height - 21));
+        expect(
+          bodyRect.left,
+          greaterThanOrEqualTo(railRect.right + dividerWidth),
+        );
+
+        tester.view
+          ..padding = const FakeViewPadding(top: 24)
+          ..viewPadding = const FakeViewPadding(top: 24);
+        await pumpHome(tester, size: const Size(768, 1024));
+
+        final tabletRailRect = tester.getRect(
+          find.byKey(const Key('app-shell-navigation-rail')),
+        );
+        expect(tabletRailRect.top, greaterThanOrEqualTo(24));
+      },
+    );
+
+    testWidgets('Tab traversal visits navigation before body content', (
+      tester,
+    ) async {
+      await pumpHome(tester, size: const Size(1280, 720));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
 
-      expect(find.text('Press back again to exit Tiwee.'), findsOneWidget);
-      expect(
-        platformCalls.where((call) => call.method == 'SystemNavigator.pop'),
-        isEmpty,
+      final focused = FocusManager.instance.primaryFocus?.context;
+      expect(focused, isNotNull);
+      final railElement = tester.element(
+        find.byKey(const Key('app-shell-navigation-rail')),
       );
-
-      await tester.binding.handlePopRoute();
-      await tester.pump();
-
-      expect(
-        platformCalls.where((call) => call.method == 'SystemNavigator.pop'),
-        hasLength(1),
-      );
+      var inRail = false;
+      focused!.visitAncestorElements((ancestor) {
+        if (ancestor == railElement) {
+          inRail = true;
+          return false;
+        }
+        return true;
+      });
+      expect(inRail, isTrue);
     });
   });
 
@@ -286,7 +729,6 @@ void main() {
       await _pumpAt(tester, _portrait, const Setting());
 
       for (final label in [
-        'Saved show',
         'Toggle theme',
         'Sleep timer',
         'Parental',
@@ -295,6 +737,8 @@ void main() {
       ]) {
         expect(find.text(label), findsOneWidget, reason: '$label is missing');
       }
+      expect(find.text('Saved show'), findsNothing);
+      expect(find.text('Playlists'), findsNothing);
 
       expect(tester.takeException(), isNull);
     });

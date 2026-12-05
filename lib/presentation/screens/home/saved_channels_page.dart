@@ -6,67 +6,72 @@ import 'package:tiwee/gen/assets.gen.dart';
 import 'package:tiwee/presentation/widgets/channel_grid.dart';
 import 'package:tiwee/presentation/widgets/error_view.dart';
 
-/// The channels the user starred, backing the "Saved show" tile.
+/// The channels the user starred.
 class SavedChannelsPage extends ConsumerWidget {
-  const SavedChannelsPage({super.key});
+  const SavedChannelsPage({this.embedded = false, super.key});
+
+  final bool embedded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final savedAsync = ref.watch(favouriteChannelsProvider);
     final savedCount = ref.watch(favouritesProvider).length;
 
-    return SafeArea(
-      child: Scaffold(
-        body: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(Icons.arrow_back),
-                    color: Colors.white70,
-                  ),
-                  const Expanded(
-                    child: Text(
-                      'Saved shows',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 21,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  if (savedCount > 0)
-                    TextButton(
-                      onPressed: () => _confirmClear(context, ref),
-                      child: const Text('Clear all'),
-                    ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: savedAsync.when(
-                data: (channels) {
-                  if (channels.isEmpty) {
-                    return const _EmptyState();
-                  }
-                  return ChannelGrid(channels: channels);
-                },
-                error: (error, stackTrace) => CatalogErrorView(error: error),
-                loading: () => Center(
-                  child: SizedBox(
-                    width: 50,
-                    child: Assets.animation.loading.lottie(width: 60),
+    final content = Column(
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(embedded ? 16 : 4, 8, 4, 8),
+          child: Row(
+            children: [
+              if (!embedded)
+                IconButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.arrow_back),
+                  color: Colors.white70,
+                ),
+              const Expanded(
+                child: Text(
+                  'Saved shows',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 21,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
               ),
-            ),
-          ],
+              if (savedCount > 0)
+                TextButton(
+                  onPressed: () => _confirmClear(context, ref),
+                  child: const Text('Clear all'),
+                ),
+            ],
+          ),
         ),
-      ),
+        Expanded(
+          child: savedAsync.when(
+            data: (channels) {
+              if (channels.isEmpty) {
+                return const _EmptyState();
+              }
+              return ChannelGrid(channels: channels);
+            },
+            error: (error, stackTrace) => CatalogErrorView(error: error),
+            loading: () => Center(
+              child: SizedBox(
+                width: 50,
+                child: Assets.animation.loading.lottie(width: 60),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
+
+    if (embedded) {
+      return Material(type: MaterialType.transparency, child: content);
+    }
+
+    return SafeArea(child: Scaffold(body: content));
   }
 
   Future<void> _confirmClear(BuildContext context, WidgetRef ref) async {

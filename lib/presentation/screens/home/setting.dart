@@ -11,8 +11,6 @@ import 'package:tiwee/core/utils/show_snackbar.dart';
 import 'package:tiwee/core/utils/sleep_timer.dart';
 import 'package:tiwee/gen/assets.gen.dart';
 import 'package:tiwee/presentation/screens/home/parental_control_page.dart';
-import 'package:tiwee/presentation/screens/home/playlists_page.dart';
-import 'package:tiwee/presentation/screens/home/saved_channels_page.dart';
 import 'package:tiwee/presentation/widgets/clock_label.dart';
 import 'package:tiwee/presentation/widgets/main_appbar.dart';
 import 'package:tiwee/presentation/widgets/setting/setting_card.dart';
@@ -36,8 +34,6 @@ class Setting extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final savedCount = ref.watch(favouritesProvider).length;
-    final playlistCount = ref.watch(visiblePlaylistsProvider).length;
     final adultAllowed = ref.watch(
       parentalSettingsProvider.select((it) => it.allowAdultChannels),
     );
@@ -54,27 +50,6 @@ class Setting extends ConsumerWidget {
     }
 
     final primaryTiles = <Widget>[
-      _IconTile(
-        label: 'Saved show',
-        asset: Assets.icons.saved,
-        badge: savedCount == 0 ? null : '$savedCount',
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute<void>(
-            builder: (context) => const SavedChannelsPage(),
-          ),
-        ),
-      ),
-      _IconTile(
-        key: const Key('settings-playlists-tile'),
-        label: 'Playlists',
-        asset: Assets.icons.entertainment,
-        badge: playlistCount == 0 ? null : '$playlistCount',
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute<void>(builder: (context) => const PlaylistsPage()),
-        ),
-      ),
       const _ThemeTile(),
       const _SleepTimerTile(),
       SettingCard(
@@ -118,91 +93,82 @@ class Setting extends ConsumerWidget {
       child: const LineIcon.github(color: Colors.white, size: 30),
     );
 
-    return SafeArea(
-      child: Scaffold(
-        body: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [context.colors.background, context.colors.backgroundEnd],
-              begin: Alignment.topLeft,
-            ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
-            child: Column(
-              children: [
-                const MainAppbar(havSettingBtn: true, widget: ClockLabel()),
-                const SizedBox(height: 30),
-                Expanded(
-                  child: OrientationBuilder(
-                    builder: (context, orientation) {
-                      if (orientation == Orientation.landscape) {
-                        // Match the home menu: one row of square cards that
-                        // scrolls horizontally across a short viewport.
-                        return GridView.count(
-                          key: const Key('settings-landscape-grid'),
-                          crossAxisCount: 1,
-                          scrollDirection: Axis.horizontal,
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          children: [
-                            for (final tile in [
-                              ...primaryTiles,
-                              _LandscapeUtilityTile(
-                                onTelegram: () =>
-                                    openLink(kTelegramUrl, 'Telegram'),
-                                onGithub: () => openLink(kGithubUrl, 'GitHub'),
-                              ),
-                            ])
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 10,
-                                ),
-                                child: tile,
-                              ),
-                          ],
-                        );
-                      }
+    return Material(
+      type: MaterialType.transparency,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+        child: Column(
+          children: [
+            const MainAppbar(widget: ClockLabel()),
+            const SizedBox(height: 30),
+            Expanded(
+              child: OrientationBuilder(
+                builder: (context, orientation) {
+                  if (orientation == Orientation.landscape) {
+                    // Match the home menu: one row of square cards that
+                    // scrolls horizontally across a short viewport.
+                    return GridView.count(
+                      key: const Key('settings-landscape-grid'),
+                      crossAxisCount: 1,
+                      scrollDirection: Axis.horizontal,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: [
+                        for (final tile in [
+                          ...primaryTiles,
+                          _LandscapeUtilityTile(
+                            onTelegram: () =>
+                                openLink(kTelegramUrl, 'Telegram'),
+                            onGithub: () => openLink(kGithubUrl, 'GitHub'),
+                          ),
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 10,
+                            ),
+                            child: tile,
+                          ),
+                      ],
+                    );
+                  }
 
-                      // Two columns of square tiles, then full-width rows.
-                      return SingleChildScrollView(
-                        physics: const BouncingScrollPhysics(),
-                        child: StaggeredGrid.count(
-                          crossAxisSpacing: 8,
-                          mainAxisSpacing: 8,
-                          crossAxisCount: 2,
-                          children: [
-                            for (final tile in primaryTiles)
-                              StaggeredGridTile.count(
-                                crossAxisCellCount: 1,
-                                mainAxisCellCount: 1,
-                                child: tile,
-                              ),
-                            const StaggeredGridTile.extent(
-                              crossAxisCellCount: 2,
-                              mainAxisExtent: _kShortTileExtent,
-                              child: _UpdateTile(),
-                            ),
-                            StaggeredGridTile.extent(
-                              crossAxisCellCount: 1,
-                              mainAxisExtent: _kShortTileExtent,
-                              child: telegramTile,
-                            ),
-                            StaggeredGridTile.extent(
-                              crossAxisCellCount: 1,
-                              mainAxisExtent: _kShortTileExtent,
-                              child: githubTile,
-                            ),
-                          ],
+                  // Two columns of square tiles, then full-width rows.
+                  return SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    child: StaggeredGrid.count(
+                      crossAxisSpacing: 8,
+                      mainAxisSpacing: 8,
+                      crossAxisCount: 2,
+                      children: [
+                        for (final tile in primaryTiles)
+                          StaggeredGridTile.count(
+                            crossAxisCellCount: 1,
+                            mainAxisCellCount: 1,
+                            child: tile,
+                          ),
+                        const StaggeredGridTile.extent(
+                          crossAxisCellCount: 2,
+                          mainAxisExtent: _kShortTileExtent,
+                          child: _UpdateTile(),
                         ),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 20),
-              ],
+                        StaggeredGridTile.extent(
+                          crossAxisCellCount: 1,
+                          mainAxisExtent: _kShortTileExtent,
+                          child: telegramTile,
+                        ),
+                        StaggeredGridTile.extent(
+                          crossAxisCellCount: 1,
+                          mainAxisExtent: _kShortTileExtent,
+                          child: githubTile,
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
-          ),
+            const SizedBox(height: 20),
+          ],
         ),
       ),
     );
@@ -291,73 +257,6 @@ class _CompactLinkAction extends StatelessWidget {
             label,
             style: const TextStyle(color: Colors.white70, fontSize: 12),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Square tile with an SVG icon above a label, and an optional count badge.
-class _IconTile extends StatelessWidget {
-  const _IconTile({
-    required this.label,
-    required this.asset,
-    required this.onTap,
-    this.badge,
-    super.key,
-  });
-
-  final String label;
-  final SvgGenImage asset;
-  final VoidCallback onTap;
-  final String? badge;
-
-  @override
-  Widget build(BuildContext context) {
-    final count = badge;
-
-    return SettingCard(
-      onTap: onTap,
-      child: Stack(
-        children: [
-          Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                asset.svg(colorFilter: _whiteSvgFilter, width: 44),
-                const SizedBox(height: 12),
-                Text(
-                  label,
-                  style: const TextStyle(color: Colors.white70, fontSize: 16),
-                ),
-              ],
-            ),
-          ),
-          if (count != null)
-            Positioned(
-              top: 10,
-              right: 10,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: kPurple,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  child: Text(
-                    count,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );

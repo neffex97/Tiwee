@@ -13,6 +13,7 @@ import 'package:tiwee/domain/entities/playlist_credentials.dart';
 import 'package:tiwee/domain/entities/playlist_entity.dart';
 import 'package:tiwee/domain/repositories/i_channel_repository.dart';
 import 'package:tiwee/domain/repositories/i_playlist_repository.dart';
+import 'package:tiwee/presentation/screens/home/home_page.dart';
 import 'package:tiwee/presentation/screens/home/menu.dart';
 import 'package:tiwee/presentation/screens/home/playlist_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/playlists_page.dart';
@@ -1467,56 +1468,120 @@ void main() {
     }
   });
 
-  group('Settings Playlists tile', () {
-    testWidgets('shows the visible playlist count and opens PlaylistsPage',
-        (tester) async {
-      final repo = FakePlaylistRepository(
-        initialPlaylists: [
-          _samplePlaylist(name: 'One'),
-          _samplePlaylist(id: 'p2', name: 'Two'),
-          _samplePlaylist(id: 'adult', name: 'Adult', isAdult: true),
-        ],
-      );
-      await pumpApp(
-        tester,
-        const Setting(),
-        playlistRepository: repo,
-        surfaceSize: const Size(402, 874),
-        wrapInScaffold: false,
+  group('Shell Playlists destination', () {
+    Future<void> pumpShell(
+      WidgetTester tester,
+      FakePlaylistRepository repo, {
+      Size size = const Size(402, 874),
+    }) async {
+      setViewSize(tester, size);
+      final prefs = await mockPreferences();
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (_, __) => null,
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            channelRepositoryProvider
+                .overrideWithValue(_MenuChannelRepository()),
+            categoryRepositoryProvider
+                .overrideWithValue(_MenuCategoryRepository()),
+            playlistRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: const MaterialApp(home: HomePage()),
+        ),
       );
       await tester.pumpAndSettle();
+    }
 
-      final tile = find.byKey(const Key('settings-playlists-tile'));
-      expect(tile, findsOneWidget);
+    testWidgets(
+      'shows visible playlist count badge, opens embedded PlaylistsPage, and adds a playlist',
+      (tester) async {
+        final repo = FakePlaylistRepository(
+          initialPlaylists: [
+            _samplePlaylist(name: 'One'),
+            _samplePlaylist(id: 'p2', name: 'Two'),
+            _samplePlaylist(id: 'adult', name: 'Adult', isAdult: true),
+          ],
+        );
+        await pumpShell(tester, repo);
+
+        final navBar = find.byKey(const Key('app-shell-navigation-bar'));
+        expect(
+          find.descendant(of: navBar, matching: find.text('2')),
+          findsOneWidget,
+        );
+
+        await tester.tap(
+          find.descendant(of: navBar, matching: find.text('Playlists')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(PlaylistsPage), findsOneWidget);
+        expect(find.byIcon(Icons.arrow_back), findsNothing);
+        expect(find.text('One'), findsOneWidget);
+        expect(find.text('Two'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Add playlist'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('add-playlist-url-field')),
+          'https://example.com/third.m3u',
+        );
+        await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+        await tester.pumpAndSettle();
+
+        expect(repo.addCalls, hasLength(1));
+        expect(
+          find.descendant(of: navBar, matching: find.text('3')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets('has no count badge when there are no playlists', (
+      tester,
+    ) async {
+      await pumpShell(tester, FakePlaylistRepository());
+
+      final navBar = find.byKey(const Key('app-shell-navigation-bar'));
       expect(
-        find.descendant(of: tile, matching: find.text('Playlists')),
-        findsOneWidget,
+        find.descendant(of: navBar, matching: find.byType(Badge)),
+        findsNothing,
       );
       expect(
-        find.descendant(of: tile, matching: find.text('2')),
-        findsOneWidget,
+        find.descendant(of: navBar, matching: find.text('0')),
+        findsNothing,
       );
-
-      await tester.tap(tile);
-      await tester.pumpAndSettle();
-      expect(find.byType(PlaylistsPage), findsOneWidget);
     });
 
-    testWidgets('has no count badge when there are no playlists',
-        (tester) async {
-      await pumpApp(
-        tester,
-        const Setting(),
-        playlistRepository: FakePlaylistRepository(),
-        surfaceSize: const Size(402, 874),
-        wrapInScaffold: false,
+    testWidgets('Settings no longer contains Playlists or Saved show tiles', (
+      tester,
+    ) async {
+      await pumpShell(tester, FakePlaylistRepository());
+
+      final navBar = find.byKey(const Key('app-shell-navigation-bar'));
+      await tester.tap(
+        find.descendant(of: navBar, matching: find.text('Settings')),
       );
       await tester.pumpAndSettle();
 
-      final tile = find.byKey(const Key('settings-playlists-tile'));
-      expect(tile, findsOneWidget);
+      expect(find.byType(Setting), findsOneWidget);
       expect(
-        find.descendant(of: tile, matching: find.text('0')),
+        find.byKey(const Key('settings-playlists-tile')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(Setting),
+          matching: find.text('Playlists'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(Setting),
+          matching: find.text('Saved show'),
+        ),
         findsNothing,
       );
     });

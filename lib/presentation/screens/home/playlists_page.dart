@@ -17,7 +17,9 @@ enum _PlaylistRowAction { refresh, rename, editLogin, delete }
 /// Lists the user's visible M3U playlists and lets them add, refresh, rename,
 /// or remove entries.
 class PlaylistsPage extends ConsumerWidget {
-  const PlaylistsPage({super.key});
+  const PlaylistsPage({this.embedded = false, super.key});
+
+  final bool embedded;
 
   String _friendlyError(Object error, {required String fallback}) {
     if (error is PlaylistException) return error.message;
@@ -141,88 +143,91 @@ class PlaylistsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final playlists = ref.watch(visiblePlaylistsProvider);
 
-    return SafeArea(
-      child: Scaffold(
-        body: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(Icons.arrow_back),
-                    color: Colors.white70,
-                  ),
-                  const Expanded(
-                    child: Text(
-                      'My playlists',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 21,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => showAddPlaylistDialog(context, ref),
-                    icon: const Icon(Icons.add),
+    final content = Column(
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(embedded ? 16 : 4, 8, 4, 8),
+          child: Row(
+            children: [
+              if (!embedded)
+                IconButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.arrow_back),
+                  color: Colors.white70,
+                ),
+              const Expanded(
+                child: Text(
+                  'My playlists',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
                     color: Colors.white,
-                    tooltip: 'Add playlist',
+                    fontSize: 21,
+                    fontWeight: FontWeight.bold,
                   ),
-                ],
+                ),
               ),
-            ),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: () => _refreshAll(context, ref, playlists),
-                child: playlists.isEmpty
-                    ? _EmptyState(
-                        onAdd: () => showAddPlaylistDialog(context, ref),
-                      )
-                    : ListView.separated(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        itemCount: playlists.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
-                        itemBuilder: (context, index) {
-                          final playlist = playlists[index];
-                          return _PlaylistCard(
-                            playlist: playlist,
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                builder: (_) => PlaylistChannelsPage(
-                                  playlist: playlist,
-                                ),
-                              ),
-                            ),
-                            onAction: (action) {
-                              switch (action) {
-                                case _PlaylistRowAction.refresh:
-                                  _refreshOne(context, ref, playlist);
-                                case _PlaylistRowAction.rename:
-                                  _renamePlaylist(context, ref, playlist);
-                                case _PlaylistRowAction.editLogin:
-                                  showEditLoginDialog(context, ref, playlist);
-                                case _PlaylistRowAction.delete:
-                                  _deletePlaylist(context, ref, playlist);
-                              }
-                            },
-                          );
-                        },
-                      ),
+              IconButton(
+                onPressed: () => showAddPlaylistDialog(context, ref),
+                icon: const Icon(Icons.add),
+                color: Colors.white,
+                tooltip: 'Add playlist',
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () => _refreshAll(context, ref, playlists),
+            child: playlists.isEmpty
+                ? _EmptyState(
+                    onAdd: () => showAddPlaylistDialog(context, ref),
+                  )
+                : ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    itemCount: playlists.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final playlist = playlists[index];
+                      return _PlaylistCard(
+                        playlist: playlist,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => PlaylistChannelsPage(
+                              playlist: playlist,
+                            ),
+                          ),
+                        ),
+                        onAction: (action) {
+                          switch (action) {
+                            case _PlaylistRowAction.refresh:
+                              _refreshOne(context, ref, playlist);
+                            case _PlaylistRowAction.rename:
+                              _renamePlaylist(context, ref, playlist);
+                            case _PlaylistRowAction.editLogin:
+                              showEditLoginDialog(context, ref, playlist);
+                            case _PlaylistRowAction.delete:
+                              _deletePlaylist(context, ref, playlist);
+                          }
+                        },
+                      );
+                    },
+                  ),
+          ),
+        ),
+      ],
     );
+
+    if (embedded) {
+      return Material(type: MaterialType.transparency, child: content);
+    }
+
+    return SafeArea(child: Scaffold(body: content));
   }
 }
 

@@ -2,7 +2,6 @@ import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tiwee/core/providers.dart';
-import 'package:tiwee/core/theme/app_colors.dart';
 import 'package:tiwee/domain/entities/category_entity.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/domain/entities/playlist_entity.dart';
@@ -24,41 +23,25 @@ class Menu extends ConsumerWidget {
     final categories = ref.watch(categoriesProvider);
     final channelsByCategory = ref.watch(channelsByCategoryProvider);
 
-    final size = MediaQuery.of(context).size;
-    return SafeArea(
-      child: Scaffold(
-        body: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [context.colors.background, context.colors.backgroundEnd],
-              begin: Alignment.topLeft,
+    final size = MediaQuery.sizeOf(context);
+    return Material(
+      type: MaterialType.transparency,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+        child: Column(
+          children: [
+            const MainAppbar(widget: ClockLabel()),
+            const SizedBox(height: 30),
+            Expanded(
+              child: _MenuGrid(
+                size: size,
+                channels: channels,
+                categories: categories,
+                channelsByCategory: channelsByCategory,
+              ),
             ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
-            child: Column(
-              children: [
-                const MainAppbar(
-                  havSettingBtn: true,
-                  widget: ClockLabel(),
-                ),
-                const SizedBox(
-                  height: 30,
-                ),
-                Expanded(
-                  child: _MenuGrid(
-                    size: size,
-                    channels: channels,
-                    categories: categories,
-                    channelsByCategory: channelsByCategory,
-                  ),
-                ),
-                const SizedBox(
-                  height: 20,
-                ),
-              ],
-            ),
-          ),
+            const SizedBox(height: 20),
+          ],
         ),
       ),
     );
