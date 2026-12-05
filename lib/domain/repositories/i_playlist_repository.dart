@@ -1,3 +1,4 @@
+import 'package:tiwee/domain/entities/playlist_credentials.dart';
 import 'package:tiwee/domain/entities/playlist_entity.dart';
 
 /// User-facing failure raised by playlist validation or storage operations.
@@ -22,12 +23,28 @@ abstract class IPlaylistRepository {
     required String name,
     required String url,
     required bool isAdult,
+    PlaylistType type = PlaylistType.m3u,
+    PlaylistCredentials? credentials,
+    String? userAgent,
   });
+
+  /// Returns the stored login for [id], or `null` when none is saved.
+  Future<PlaylistCredentials?> credentials(String id);
+
+  /// Updates the login and/or User-Agent for [id] after validating a download.
+  Future<Playlist> updateAccess(
+    String id, {
+    PlaylistCredentials? credentials,
+    String? userAgent,
+  });
+
+  /// Removes the saved login for [id] without modifying its cache or User-Agent.
+  Future<Playlist> clearLogin(String id);
 
   /// Renames an existing playlist and persists the change.
   Future<void> rename(String id, String name);
 
-  /// Deletes the playlist and its cached entries.
+  /// Deletes the playlist, its cached entries, and any stored login.
   Future<void> remove(String id);
 
   /// Re-downloads and replaces the cached entries for [id].

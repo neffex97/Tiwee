@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
 import 'package:tiwee/data/datasources/catalog_cache_store.dart';
 import 'package:tiwee/data/datasources/iptv_remote_data_source.dart';
+import 'package:tiwee/data/datasources/playlist_credential_store.dart';
 import 'package:tiwee/data/datasources/playlist_remote_data_source.dart';
 import 'package:tiwee/data/datasources/preferences_store.dart';
 import 'package:tiwee/data/datasources/update_checker.dart';
@@ -15,6 +16,7 @@ import 'package:tiwee/domain/entities/category_entity.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/domain/entities/country_entity.dart';
 import 'package:tiwee/domain/entities/parental_settings.dart';
+import 'package:tiwee/domain/entities/playlist_credentials.dart';
 import 'package:tiwee/domain/entities/playlist_entity.dart';
 import 'package:tiwee/domain/repositories/i_channel_repository.dart';
 import 'package:tiwee/domain/repositories/i_playlist_repository.dart';
@@ -60,6 +62,12 @@ final playlistRemoteDataSourceProvider =
   return PlaylistRemoteDataSource();
 });
 
+/// Provides the secure credential store for user-added playlist logins.
+final playlistCredentialStoreProvider =
+    Provider<PlaylistCredentialStore>((ref) {
+  return SecurePlaylistCredentialStore();
+});
+
 // ============================================================================
 // Repository Providers
 // ============================================================================
@@ -93,6 +101,7 @@ final playlistRepositoryProvider = Provider<IPlaylistRepository>((ref) {
   return PlaylistRepository(
     remote: ref.watch(playlistRemoteDataSourceProvider),
     preferences: ref.watch(preferencesStoreProvider),
+    credentialStore: ref.watch(playlistCredentialStoreProvider),
     cacheStore: ref.watch(catalogCacheStoreProvider),
   );
 });
@@ -364,10 +373,48 @@ class PlaylistsNotifier extends Notifier<List<Playlist>> {
     required String name,
     required String url,
     bool isAdult = false,
+    PlaylistType type = PlaylistType.m3u,
+    PlaylistCredentials? credentials,
+    String? userAgent,
   }) async {
     final repository = ref.read(playlistRepositoryProvider);
-    final playlist =
-        await repository.add(name: name, url: url, isAdult: isAdult);
+    final playlist = await repository.add(
+      name: name,
+      url: url,
+      isAdult: isAdult,
+      type: type,
+      credentials: credentials,
+      userAgent: userAgent,
+    );
+    state = repository.playlists();
+    return playlist;
+  }
+
+  Future<PlaylistCredentials?> credentials(String id) {
+    return ref.read(playlistRepositoryProvider).credentials(id);
+  }
+
+  Future<Playlist> updateAccess(
+    String id, {
+    PlaylistCredentials? credentials,
+    String? userAgent,
+  }) async {
+    final repository = ref.read(playlistRepositoryProvider);
+    final playlist = await repository.updateAccess(
+      id,
+      credentials: credentials,
+      userAgent: userAgent,
+    );
+    state = repository.playlists();
+    ref.container
+      ..invalidate(playlistChannelsProvider(id))
+      ..invalidate(cachedPlaylistChannelsProvider(id));
+    return playlist;
+  }
+
+  Future<Playlist> clearLogin(String id) async {
+    final repository = ref.read(playlistRepositoryProvider);
+    final playlist = await repository.clearLogin(id);
     state = repository.playlists();
     return playlist;
   }
@@ -380,7 +427,16 @@ class PlaylistsNotifier extends Notifier<List<Playlist>> {
 
   Future<void> remove(String id) async {
     final repository = ref.read(playlistRepositoryProvider);
-    await repository.remove(id);
+    PlaylistException? credentialDeleteError;
+    try {
+      await repository.remove(id);
+    } on PlaylistException catch (error) {
+      if (error.message !=
+          'The playlist was removed, but its saved login could not be deleted from this device.') {
+        rethrow;
+      }
+      credentialDeleteError = error;
+    }
     state = repository.playlists();
     ref.read(favouritesProvider.notifier).removeWhere(
           (channelId) => playlistIdOfChannel(channelId) == id,
@@ -391,6 +447,9 @@ class PlaylistsNotifier extends Notifier<List<Playlist>> {
     ref.container
       ..invalidate(playlistChannelsProvider(id))
       ..invalidate(cachedPlaylistChannelsProvider(id));
+    if (credentialDeleteError != null) {
+      throw credentialDeleteError;
+    }
   }
 
   Future<void> refresh(String id) async {

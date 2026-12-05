@@ -76,12 +76,15 @@ class InMemoryPlaylistCredentialStore implements PlaylistCredentialStore {
 
   final Map<String, PlaylistCredentials> _store;
 
+  int readCount = 0;
   bool failWrites = false;
   bool persistBeforeFailing = false;
   bool failDeletes = false;
+  bool deleteThenFail = false;
 
   @override
   Future<PlaylistCredentials?> read(String playlistId) async {
+    readCount++;
     return _store[playlistId];
   }
 
@@ -101,6 +104,10 @@ class InMemoryPlaylistCredentialStore implements PlaylistCredentialStore {
 
   @override
   Future<void> delete(String playlistId) async {
+    if (deleteThenFail) {
+      _store.remove(playlistId);
+      throw StateError('Could not remove the saved login.');
+    }
     if (failDeletes) {
       throw StateError('Could not remove the saved login.');
     }

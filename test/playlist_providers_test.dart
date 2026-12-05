@@ -1,8 +1,13 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tiwee/core/providers.dart';
+import 'package:tiwee/data/datasources/catalog_cache_store.dart';
+import 'package:tiwee/data/datasources/playlist_credential_store.dart';
 import 'package:tiwee/data/playlist_channel_mapper.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
+import 'package:tiwee/domain/entities/playlist_credentials.dart';
 import 'package:tiwee/domain/entities/playlist_entity.dart';
 import 'package:tiwee/domain/repositories/i_channel_repository.dart';
 import 'package:tiwee/domain/repositories/i_playlist_repository.dart';
@@ -666,6 +671,255 @@ void main() {
 
         await container.read(playlistChannelsProvider('p').future);
         expect(playlistRepo.entriesCalls, hasLength(4));
+      },
+    );
+  });
+
+  group('playlist authentication providers', () {
+    const sampleM3u = '''
+#EXTM3U
+#EXTINF:-1 group-title="News",News One
+https://stream.example.com/news.m3u8
+''';
+
+    const updatedM3u = '''
+#EXTM3U
+#EXTINF:-1 group-title="Sports",Sports Two
+https://stream.example.com/sports.m3u8
+''';
+
+    test(
+      'add with credentials forwards them, updates state, and remove deletes from store',
+      () async {
+        final tempDir =
+            await Directory.systemTemp.createTemp('tiwee_pl_prov_test');
+        addTearDown(() async {
+          if (tempDir.existsSync()) await tempDir.delete(recursive: true);
+        });
+
+        final remote = FakePlaylistDataSource(body: sampleM3u);
+        final credentialStore = InMemoryPlaylistCredentialStore();
+        final container = await testContainer(
+          playlistCredentialStore: credentialStore,
+          playlistRemoteDataSource: remote,
+          catalogCacheStore: CatalogCacheStore(
+            directoryProvider: () async => tempDir,
+          ),
+        );
+
+        const creds = PlaylistCredentials(
+          username: 'alice',
+          password: 'p@ss:w/rd#&+ %ü',
+        );
+
+        final added = await container.read(playlistsProvider.notifier).add(
+              name: 'Xtream List',
+              url: 'https://panel.example.com',
+              type: PlaylistType.xtream,
+              credentials: creds,
+              userAgent: 'TiweeTest/1.0',
+            );
+
+        expect(container.read(playlistsProvider), [added]);
+        expect(added.type, PlaylistType.xtream);
+        expect(added.hasCredentials, isTrue);
+        expect(added.userAgent, 'TiweeTest/1.0');
+        expect(await credentialStore.read(added.id), creds);
+        expect(
+          await container
+              .read(playlistsProvider.notifier)
+              .credentials(added.id),
+          creds,
+        );
+
+        await container.read(playlistsProvider.notifier).remove(added.id);
+        expect(container.read(playlistsProvider), isEmpty);
+        expect(await credentialStore.read(added.id), isNull);
+      },
+    );
+
+    test(
+      'updateAccess updates state and invalidates channel providers',
+      () async {
+        final tempDir =
+            await Directory.systemTemp.createTemp('tiwee_pl_prov_upd_test');
+        addTearDown(() async {
+          if (tempDir.existsSync()) await tempDir.delete(recursive: true);
+        });
+
+        final remote = FakePlaylistDataSource(body: sampleM3u);
+        final credentialStore = InMemoryPlaylistCredentialStore();
+        final container = await testContainer(
+          playlistCredentialStore: credentialStore,
+          playlistRemoteDataSource: remote,
+          catalogCacheStore: CatalogCacheStore(
+            directoryProvider: () async => tempDir,
+          ),
+        );
+
+        final added = await container.read(playlistsProvider.notifier).add(
+              name: 'Auth M3U',
+              url: 'https://example.com/list.m3u',
+              credentials: const PlaylistCredentials(
+                username: 'alice',
+                password: 'old',
+              ),
+              userAgent: 'UA1',
+            );
+
+        final liveSub = container.listen(
+          playlistChannelsProvider(added.id),
+          (_, __) {},
+        );
+        final cachedSub = container.listen(
+          cachedPlaylistChannelsProvider(added.id),
+          (_, __) {},
+        );
+        addTearDown(() {
+          liveSub.close();
+          cachedSub.close();
+        });
+
+        expect(
+          (await container.read(playlistChannelsProvider(added.id).future))
+              .map((c) => c.name),
+          ['News One'],
+        );
+        expect(
+          (await container
+                  .read(cachedPlaylistChannelsProvider(added.id).future))
+              .map((c) => c.name),
+          ['News One'],
+        );
+
+        remote.body = updatedM3u;
+        final updated =
+            await container.read(playlistsProvider.notifier).updateAccess(
+                  added.id,
+                  credentials: const PlaylistCredentials(
+                    username: 'bob',
+                    password: 'new',
+                  ),
+                  userAgent: 'UA2',
+                );
+
+        expect(updated.userAgent, 'UA2');
+        expect(container.read(playlistsProvider), [updated]);
+        expect(
+          await credentialStore.read(added.id),
+          const PlaylistCredentials(username: 'bob', password: 'new'),
+        );
+        expect(
+          (await container.read(playlistChannelsProvider(added.id).future))
+              .map((c) => c.name),
+          ['Sports Two'],
+        );
+        expect(
+          (await container
+                  .read(cachedPlaylistChannelsProvider(added.id).future))
+              .map((c) => c.name),
+          ['Sports Two'],
+        );
+      },
+    );
+
+    test(
+      'clearLogin updates state without invalidating channel providers',
+      () async {
+        final playlistRepo = FakePlaylistRepository(
+          initialPlaylists: [
+            _playlist('p1').copyWith(hasCredentials: true, userAgent: 'UA1'),
+          ],
+          initialEntries: {
+            'p1': [_entryA],
+          },
+          initialCredentials: const {
+            'p1': PlaylistCredentials(username: 'alice', password: 'pw'),
+          },
+        );
+        final container = await testContainer(playlistRepository: playlistRepo);
+
+        final sub = container.listen(
+          cachedPlaylistChannelsProvider('p1'),
+          (_, __) {},
+        );
+        addTearDown(sub.close);
+        await container.read(cachedPlaylistChannelsProvider('p1').future);
+        expect(playlistRepo.entriesCalls, hasLength(1));
+
+        final cleared =
+            await container.read(playlistsProvider.notifier).clearLogin('p1');
+        expect(cleared.hasCredentials, isFalse);
+        expect(
+          container.read(playlistsProvider).single.hasCredentials,
+          isFalse,
+        );
+        expect(
+          await container.read(playlistsProvider.notifier).credentials('p1'),
+          isNull,
+        );
+        // Channel provider was not invalidated, so reading it again does not re-call entries.
+        await container.read(cachedPlaylistChannelsProvider('p1').future);
+        expect(playlistRepo.entriesCalls, hasLength(1));
+      },
+    );
+
+    test(
+      'remove still updates state, drops favourites, and invalidates channels when credential delete fails',
+      () async {
+        final tempDir =
+            await Directory.systemTemp.createTemp('tiwee_pl_prov_rm_test');
+        addTearDown(() async {
+          if (tempDir.existsSync()) await tempDir.delete(recursive: true);
+        });
+
+        final remote = FakePlaylistDataSource(body: sampleM3u);
+        final credentialStore = InMemoryPlaylistCredentialStore();
+        final container = await testContainer(
+          playlistCredentialStore: credentialStore,
+          playlistRemoteDataSource: remote,
+          catalogCacheStore: CatalogCacheStore(
+            directoryProvider: () async => tempDir,
+          ),
+        );
+
+        final added = await container.read(playlistsProvider.notifier).add(
+              name: 'Protected',
+              url: 'https://example.com/list.m3u',
+              credentials: const PlaylistCredentials(
+                username: 'alice',
+                password: 'pw',
+              ),
+            );
+        final channels =
+            await container.read(playlistChannelsProvider(added.id).future);
+        final favId = channels.single.id;
+        container.read(favouritesProvider.notifier).toggle(favId);
+        expect(container.read(favouritesProvider), {favId});
+
+        credentialStore.failDeletes = true;
+
+        await expectLater(
+          () => container.read(playlistsProvider.notifier).remove(added.id),
+          throwsA(
+            isA<PlaylistException>().having(
+              (e) => e.message,
+              'message',
+              'The playlist was removed, but its saved login could not be deleted from this device.',
+            ),
+          ),
+        );
+
+        expect(container.read(playlistsProvider), isEmpty);
+        expect(container.read(favouritesProvider), isEmpty);
+        expect(
+          await container.read(playlistChannelsProvider(added.id).future),
+          isEmpty,
+        );
+        expect(
+          await container.read(cachedPlaylistChannelsProvider(added.id).future),
+          isEmpty,
+        );
       },
     );
   });

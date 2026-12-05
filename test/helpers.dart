@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tiwee/core/providers.dart';
+import 'package:tiwee/data/datasources/catalog_cache_store.dart';
+import 'package:tiwee/data/datasources/playlist_credential_store.dart';
 import 'package:tiwee/data/datasources/playlist_remote_data_source.dart';
 import 'package:tiwee/domain/entities/playlist_credentials.dart';
 import 'package:tiwee/domain/entities/playlist_entity.dart';
@@ -40,6 +42,7 @@ Future<void> pumpApp(
   Size? surfaceSize,
   SharedPreferences? preferences,
   IPlaylistRepository? playlistRepository,
+  PlaylistCredentialStore? playlistCredentialStore,
   bool wrapInScaffold = true,
 }) async {
   final prefs = preferences ?? await mockPreferences();
@@ -52,6 +55,9 @@ Future<void> pumpApp(
     ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
+        playlistCredentialStoreProvider.overrideWithValue(
+          playlistCredentialStore ?? InMemoryPlaylistCredentialStore(),
+        ),
         if (playlistRepository != null)
           playlistRepositoryProvider.overrideWithValue(playlistRepository),
       ],
@@ -75,6 +81,7 @@ class FakePlaylistDataSource extends PlaylistRemoteDataSource {
   final Map<String, String> responses;
   Exception? error;
   int calls = 0;
+  String? lastUrl;
   PlaylistCredentials? lastBasicAuth;
   String? lastUserAgent;
   bool? lastCredentialedUrl;
@@ -90,6 +97,7 @@ class FakePlaylistDataSource extends PlaylistRemoteDataSource {
     bool credentialedUrl = false,
   }) async {
     calls++;
+    lastUrl = url;
     lastBasicAuth = basicAuth;
     lastUserAgent = userAgent;
     lastCredentialedUrl = credentialedUrl;
@@ -116,22 +124,53 @@ class FakePlaylistRepository implements IPlaylistRepository {
   FakePlaylistRepository({
     List<Playlist>? initialPlaylists,
     Map<String, List<PlaylistEntry>>? initialEntries,
+    Map<String, PlaylistCredentials>? initialCredentials,
   })  : _playlists = List<Playlist>.of(initialPlaylists ?? const []),
         _entries = {
           for (final entry in (initialEntries ?? const {}).entries)
             entry.key: List<PlaylistEntry>.of(entry.value),
-        };
+        },
+        _credentials = Map<String, PlaylistCredentials>.of(
+          initialCredentials ?? const {},
+        );
 
   final List<Playlist> _playlists;
   final Map<String, List<PlaylistEntry>> _entries;
+  final Map<String, PlaylistCredentials> _credentials;
 
   final Set<String> failingEntryIds = <String>{};
   final Set<String> failingRefreshIds = <String>{};
   final Map<String, Exception> entryErrors = <String, Exception>{};
   final Map<String, Exception> refreshErrors = <String, Exception>{};
+  final Map<String, Exception> updateAccessErrors = <String, Exception>{};
   final List<RecordedEntriesCall> entriesCalls = <RecordedEntriesCall>[];
-  final List<({String name, String url, bool isAdult})> addCalls =
-      <({String name, String url, bool isAdult})>[];
+  final List<
+      ({
+        String name,
+        String url,
+        bool isAdult,
+        PlaylistType type,
+        PlaylistCredentials? credentials,
+        String? userAgent,
+      })> addCalls = <({
+    String name,
+    String url,
+    bool isAdult,
+    PlaylistType type,
+    PlaylistCredentials? credentials,
+    String? userAgent,
+  })>[];
+  final List<
+      ({
+        String id,
+        PlaylistCredentials? credentials,
+        String? userAgent,
+      })> updateAccessCalls = <({
+    String id,
+    PlaylistCredentials? credentials,
+    String? userAgent,
+  })>[];
+  final List<String> clearLoginCalls = <String>[];
   final List<({String id, String name})> renameCalls =
       <({String id, String name})>[];
   final List<String> removeCalls = <String>[];
@@ -139,6 +178,9 @@ class FakePlaylistRepository implements IPlaylistRepository {
   Map<String, List<PlaylistEntry>> refreshedEntries =
       <String, List<PlaylistEntry>>{};
   Exception? addError;
+  Exception? updateAccessError;
+  Exception? clearLoginError;
+  Exception? removeError;
   Future<Playlist> Function({
     required String name,
     required String url,
@@ -158,8 +200,20 @@ class FakePlaylistRepository implements IPlaylistRepository {
     required String name,
     required String url,
     required bool isAdult,
+    PlaylistType type = PlaylistType.m3u,
+    PlaylistCredentials? credentials,
+    String? userAgent,
   }) async {
-    addCalls.add((name: name, url: url, isAdult: isAdult));
+    addCalls.add(
+      (
+        name: name,
+        url: url,
+        isAdult: isAdult,
+        type: type,
+        credentials: credentials,
+        userAgent: userAgent,
+      ),
+    );
     final handler = onAdd;
     if (handler != null) {
       return handler(name: name, url: url, isAdult: isAdult);
@@ -174,14 +228,23 @@ class FakePlaylistRepository implements IPlaylistRepository {
     final normalizedName = trimmedName.isNotEmpty
         ? trimmedName
         : (host.isNotEmpty ? host : 'Playlist');
+    final trimmedUa = userAgent?.trim();
+    final normalizedUa =
+        trimmedUa != null && trimmedUa.isNotEmpty ? trimmedUa : null;
+    if (credentials != null) {
+      _credentials[id] = credentials;
+    }
     final playlist = Playlist(
       id: id,
       name: normalizedName,
       url: url,
+      type: type,
       isAdult: isAdult,
       addedAt: now,
       updatedAt: now,
       channelCount: 1,
+      userAgent: normalizedUa,
+      hasCredentials: credentials != null,
     );
     _playlists.add(playlist);
     _entries[id] = <PlaylistEntry>[
@@ -192,6 +255,91 @@ class FakePlaylistRepository implements IPlaylistRepository {
       ),
     ];
     return playlist;
+  }
+
+  @override
+  Future<PlaylistCredentials?> credentials(String id) async => _credentials[id];
+
+  @override
+  Future<Playlist> updateAccess(
+    String id, {
+    PlaylistCredentials? credentials,
+    String? userAgent,
+  }) async {
+    updateAccessCalls.add(
+      (
+        id: id,
+        credentials: credentials,
+        userAgent: userAgent,
+      ),
+    );
+    final failure = updateAccessErrors[id] ?? updateAccessError;
+    if (failure != null) throw failure;
+
+    final index = _playlists.indexWhere((playlist) => playlist.id == id);
+    if (index == -1) {
+      throw const PlaylistException('This playlist was removed.');
+    }
+    final target = _playlists[index];
+
+    if (target.type == PlaylistType.xtream &&
+        (credentials == null ||
+            credentials.username.trim().isEmpty ||
+            credentials.password.isEmpty)) {
+      throw const PlaylistException('Enter the username and password.');
+    }
+    if (target.type == PlaylistType.m3u &&
+        credentials == null &&
+        target.hasCredentials) {
+      throw const PlaylistException(
+        'Use Remove login to delete the saved login.',
+      );
+    }
+    if (credentials != null && credentials.username.trim().isEmpty) {
+      throw const PlaylistException('Enter the username too.');
+    }
+
+    final effectiveCredentials = credentials == null
+        ? null
+        : PlaylistCredentials(
+            username: credentials.username.trim(),
+            password: credentials.password,
+          );
+    if (effectiveCredentials != null) {
+      _credentials[id] = effectiveCredentials;
+    }
+    if (refreshedEntries.containsKey(id)) {
+      _entries[id] = List<PlaylistEntry>.of(refreshedEntries[id]!);
+    }
+    final trimmedUa = userAgent?.trim();
+    final normalizedUa =
+        trimmedUa != null && trimmedUa.isNotEmpty ? trimmedUa : null;
+    final updated = target.copyWith(
+      userAgent: normalizedUa,
+      clearUserAgent: normalizedUa == null,
+      hasCredentials: effectiveCredentials != null,
+      updatedAt: DateTime.utc(2026, 12, 5, 13),
+      channelCount: (_entries[id] ?? const <PlaylistEntry>[])
+          .where((entry) => entry.kind == MediaKind.live)
+          .length,
+    );
+    _playlists[index] = updated;
+    return updated;
+  }
+
+  @override
+  Future<Playlist> clearLogin(String id) async {
+    clearLoginCalls.add(id);
+    final failure = clearLoginError;
+    if (failure != null) throw failure;
+    final index = _playlists.indexWhere((playlist) => playlist.id == id);
+    if (index == -1) {
+      throw const PlaylistException('This playlist was removed.');
+    }
+    _credentials.remove(id);
+    final updated = _playlists[index].copyWith(hasCredentials: false);
+    _playlists[index] = updated;
+    return updated;
   }
 
   @override
@@ -212,6 +360,9 @@ class FakePlaylistRepository implements IPlaylistRepository {
     removeCalls.add(id);
     _playlists.removeWhere((playlist) => playlist.id == id);
     _entries.remove(id);
+    _credentials.remove(id);
+    final failure = removeError;
+    if (failure != null) throw failure;
   }
 
   @override
@@ -265,12 +416,23 @@ Future<ProviderContainer> testContainer({
   Map<String, Object> values = const {},
   IChannelRepository? channelRepository,
   IPlaylistRepository? playlistRepository,
+  PlaylistCredentialStore? playlistCredentialStore,
+  PlaylistRemoteDataSource? playlistRemoteDataSource,
+  CatalogCacheStore? catalogCacheStore,
 }) async {
   final prefs = await mockPreferences(values);
 
   final container = ProviderContainer(
     overrides: [
       sharedPreferencesProvider.overrideWithValue(prefs),
+      playlistCredentialStoreProvider.overrideWithValue(
+        playlistCredentialStore ?? InMemoryPlaylistCredentialStore(),
+      ),
+      if (playlistRemoteDataSource != null)
+        playlistRemoteDataSourceProvider
+            .overrideWithValue(playlistRemoteDataSource),
+      if (catalogCacheStore != null)
+        catalogCacheStoreProvider.overrideWithValue(catalogCacheStore),
       if (channelRepository != null)
         channelRepositoryProvider.overrideWithValue(channelRepository),
       if (playlistRepository != null)
