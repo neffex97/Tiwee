@@ -6,6 +6,7 @@ import 'package:tiwee/core/theme/app_colors.dart';
 import 'package:tiwee/domain/entities/category_entity.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/gen/assets.gen.dart';
+import 'package:tiwee/presentation/screens/home/playlists_page.dart';
 import 'package:tiwee/presentation/screens/home/sorted_by_category_page.dart';
 import 'package:tiwee/presentation/screens/home/sorted_by_country_page.dart';
 import 'package:tiwee/presentation/widgets/clock_label.dart';
@@ -78,17 +79,51 @@ class _MenuGrid extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final playlistsChannelCount = ref.watch(
+      visiblePlaylistsProvider.select(
+        (list) =>
+            list.fold<int>(0, (sum, playlist) => sum + playlist.channelCount),
+      ),
+    );
+    final playlistsCard = _MenuCard(
+      card: _MenuCardConfig.playlists,
+      allChannels: const [],
+      categoryChannels: const [],
+      playlistsChannelCount: playlistsChannelCount,
+      displayName: _MenuCardConfig.playlists.title,
+    );
+
     final error =
         channels.error ?? categories.error ?? channelsByCategory.error;
-    if (error != null) {
-      return CatalogErrorView(error: error);
-    }
-
     final isLoading = channels.isLoading ||
         categories.isLoading ||
         channelsByCategory.isLoading;
-    if (isLoading) {
-      return Center(child: Assets.animation.loading.lottie(width: size.width / 4));
+    if (error != null || isLoading) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final cardHeight = constraints.maxHeight <= 142
+              ? constraints.maxHeight
+              : (constraints.maxHeight * 0.42).clamp(142.0, 168.0);
+          return Column(
+            children: [
+              SizedBox(
+                width: double.infinity,
+                height: cardHeight,
+                child: playlistsCard,
+              ),
+              Expanded(
+                child: error != null
+                    ? CatalogErrorView(error: error)
+                    : Center(
+                        child: Assets.animation.loading.lottie(
+                          width: size.width / 4,
+                        ),
+                      ),
+              ),
+            ],
+          );
+        },
+      );
     }
 
     final channelList = channels.value ?? const [];
@@ -117,6 +152,7 @@ class _MenuGrid extends ConsumerWidget {
                   allChannels: channelList,
                   categoryChannels:
                       categoryMap[cards[index].categoryId] ?? const [],
+                  playlistsChannelCount: playlistsChannelCount,
                   displayName: cards[index].categoryId == null
                       ? cards[index].title
                       : categoryNames[cards[index].categoryId] ??
@@ -135,18 +171,24 @@ class _MenuCard extends StatelessWidget {
     required this.card,
     required this.allChannels,
     required this.categoryChannels,
+    required this.playlistsChannelCount,
     required this.displayName,
   });
 
   final _MenuCardConfig card;
   final List<ChannelEntity> allChannels;
   final List<ChannelEntity> categoryChannels;
+  final int playlistsChannelCount;
   final String displayName;
 
   @override
   Widget build(BuildContext context) {
-    final isLive = card.categoryId == null;
-    final channels = isLive ? allChannels : categoryChannels;
+    final isLive = !card.isPlaylists && card.categoryId == null;
+    final channelsCount = card.isPlaylists
+        ? playlistsChannelCount
+        : isLive
+            ? allChannels.length
+            : categoryChannels.length;
 
     return FadeInUp(
       child: Padding(
@@ -155,17 +197,21 @@ class _MenuCard extends StatelessWidget {
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
-              builder: (context) => isLive
-                  ? SortedByCountryPage(allChannelsCount: allChannels.length)
-                  : SortedByCategoryPage(
-                      categoryId: card.categoryId!,
-                      categoryTitle: displayName,
-                      preloadedChannels: categoryChannels,
-                    ),
+              builder: (context) => card.isPlaylists
+                  ? const PlaylistsPage()
+                  : isLive
+                      ? SortedByCountryPage(
+                          allChannelsCount: allChannels.length,
+                        )
+                      : SortedByCategoryPage(
+                          categoryId: card.categoryId!,
+                          categoryTitle: displayName,
+                          preloadedChannels: categoryChannels,
+                        ),
             ),
           ),
           child: BigCardChannels(
-            channelsCount: channels.length,
+            channelsCount: channelsCount,
             icon: card.icon,
             text: displayName,
             isLiveCard: isLive,
@@ -181,105 +227,114 @@ class _MenuCardConfig {
     required this.title,
     required this.icon,
     this.categoryId,
+    this.isPlaylists = false,
   });
 
   final String title;
   final SvgGenImage icon;
   final String? categoryId;
+  final bool isPlaylists;
+
+  static final _MenuCardConfig playlists = _MenuCardConfig(
+    title: 'My playlists',
+    icon: Assets.icons.entertainment,
+    isPlaylists: true,
+  );
 
   // Not const: the generated asset refs are getters, so the list is built
   // once at first use instead of being folded into a const literal.
   static final List<_MenuCardConfig> defaults = [
-        _MenuCardConfig(title: 'Live Tv', icon: Assets.icons.tv),
-        _MenuCardConfig(
-          title: 'Movies',
-          icon: Assets.icons.popcorn,
-          categoryId: 'movies',
-        ),
-        _MenuCardConfig(
-          title: 'Series',
-          icon: Assets.icons.movie,
-          categoryId: 'series',
-        ),
-        _MenuCardConfig(
-          title: 'Animation',
-          icon: Assets.icons.animation,
-          categoryId: 'animation',
-        ),
-        _MenuCardConfig(
-          title: 'Music',
-          icon: Assets.icons.music,
-          categoryId: 'music',
-        ),
-        _MenuCardConfig(
-          title: 'Auto',
-          icon: Assets.icons.auto,
-          categoryId: 'auto',
-        ),
-        _MenuCardConfig(
-          title: 'Sport',
-          icon: Assets.icons.sport,
-          categoryId: 'sports',
-        ),
-        _MenuCardConfig(
-          title: 'News',
-          icon: Assets.icons.news,
-          categoryId: 'news',
-        ),
-        _MenuCardConfig(
-          title: 'Cooking',
-          icon: Assets.icons.cooking,
-          categoryId: 'cooking',
-        ),
-        _MenuCardConfig(
-          title: 'Kids',
-          icon: Assets.icons.kids,
-          categoryId: 'kids',
-        ),
-        _MenuCardConfig(
-          title: 'Education',
-          icon: Assets.icons.education,
-          categoryId: 'education',
-        ),
-        _MenuCardConfig(
-          title: 'Business',
-          icon: Assets.icons.business,
-          categoryId: 'business',
-        ),
-        _MenuCardConfig(
-          title: 'Relaxation',
-          icon: Assets.icons.relaxation,
-          categoryId: 'relax',
-        ),
-        _MenuCardConfig(
-          title: 'Entertainment',
-          icon: Assets.icons.entertainment,
-          categoryId: 'entertainment',
-        ),
-        _MenuCardConfig(
-          title: 'Lifestyle',
-          icon: Assets.icons.lifeStyle,
-          categoryId: 'lifestyle',
-        ),
-        _MenuCardConfig(
-          title: 'Science',
-          icon: Assets.icons.science,
-          categoryId: 'science',
-        ),
-        _MenuCardConfig(
-          title: 'Comedy',
-          icon: Assets.icons.comedy,
-          categoryId: 'comedy',
-        ),
-        _MenuCardConfig(
-          title: 'Family',
-          icon: Assets.icons.family,
-          categoryId: 'family',
-        ),
-        _MenuCardConfig(
-          title: 'Shop',
-          icon: Assets.icons.shop,
-          categoryId: 'shop',
-        ),
-      ];
+    _MenuCardConfig(title: 'Live Tv', icon: Assets.icons.tv),
+    playlists,
+    _MenuCardConfig(
+      title: 'Movies',
+      icon: Assets.icons.popcorn,
+      categoryId: 'movies',
+    ),
+    _MenuCardConfig(
+      title: 'Series',
+      icon: Assets.icons.movie,
+      categoryId: 'series',
+    ),
+    _MenuCardConfig(
+      title: 'Animation',
+      icon: Assets.icons.animation,
+      categoryId: 'animation',
+    ),
+    _MenuCardConfig(
+      title: 'Music',
+      icon: Assets.icons.music,
+      categoryId: 'music',
+    ),
+    _MenuCardConfig(
+      title: 'Auto',
+      icon: Assets.icons.auto,
+      categoryId: 'auto',
+    ),
+    _MenuCardConfig(
+      title: 'Sport',
+      icon: Assets.icons.sport,
+      categoryId: 'sports',
+    ),
+    _MenuCardConfig(
+      title: 'News',
+      icon: Assets.icons.news,
+      categoryId: 'news',
+    ),
+    _MenuCardConfig(
+      title: 'Cooking',
+      icon: Assets.icons.cooking,
+      categoryId: 'cooking',
+    ),
+    _MenuCardConfig(
+      title: 'Kids',
+      icon: Assets.icons.kids,
+      categoryId: 'kids',
+    ),
+    _MenuCardConfig(
+      title: 'Education',
+      icon: Assets.icons.education,
+      categoryId: 'education',
+    ),
+    _MenuCardConfig(
+      title: 'Business',
+      icon: Assets.icons.business,
+      categoryId: 'business',
+    ),
+    _MenuCardConfig(
+      title: 'Relaxation',
+      icon: Assets.icons.relaxation,
+      categoryId: 'relax',
+    ),
+    _MenuCardConfig(
+      title: 'Entertainment',
+      icon: Assets.icons.entertainment,
+      categoryId: 'entertainment',
+    ),
+    _MenuCardConfig(
+      title: 'Lifestyle',
+      icon: Assets.icons.lifeStyle,
+      categoryId: 'lifestyle',
+    ),
+    _MenuCardConfig(
+      title: 'Science',
+      icon: Assets.icons.science,
+      categoryId: 'science',
+    ),
+    _MenuCardConfig(
+      title: 'Comedy',
+      icon: Assets.icons.comedy,
+      categoryId: 'comedy',
+    ),
+    _MenuCardConfig(
+      title: 'Family',
+      icon: Assets.icons.family,
+      categoryId: 'family',
+    ),
+    _MenuCardConfig(
+      title: 'Shop',
+      icon: Assets.icons.shop,
+      categoryId: 'shop',
+    ),
+  ];
 }

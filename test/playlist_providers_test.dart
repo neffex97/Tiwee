@@ -70,111 +70,6 @@ class _FakeChannelRepository implements IChannelRepository {
   Future<void> refresh() async {}
 }
 
-class _RecordedEntriesCall {
-  const _RecordedEntriesCall(this.id, {required this.allowDownload});
-
-  final String id;
-  final bool allowDownload;
-}
-
-class _FakePlaylistRepository implements IPlaylistRepository {
-  _FakePlaylistRepository({
-    List<Playlist>? initialPlaylists,
-    Map<String, List<PlaylistEntry>>? initialEntries,
-  })  : _playlists = List<Playlist>.of(initialPlaylists ?? const []),
-        _entries = {
-          for (final entry in (initialEntries ?? const {}).entries)
-            entry.key: List<PlaylistEntry>.of(entry.value),
-        };
-
-  final List<Playlist> _playlists;
-  final Map<String, List<PlaylistEntry>> _entries;
-
-  /// Replaces a playlist's entries, as a provider reordering its rows would.
-  void setEntries(String id, List<PlaylistEntry> entries) =>
-      _entries[id] = List<PlaylistEntry>.of(entries);
-  final Set<String> failingEntryIds = <String>{};
-  final List<_RecordedEntriesCall> entriesCalls = <_RecordedEntriesCall>[];
-  Map<String, List<PlaylistEntry>> refreshedEntries =
-      <String, List<PlaylistEntry>>{};
-  int _nextId = 1;
-
-  @override
-  List<Playlist> playlists() => List<Playlist>.unmodifiable(_playlists);
-
-  @override
-  Future<Playlist> add({
-    required String name,
-    required String url,
-    required bool isAdult,
-  }) async {
-    final id = 'added_${_nextId++}';
-    final now = DateTime.utc(2026, 12, 5, 12);
-    final playlist = Playlist(
-      id: id,
-      name: name,
-      url: url,
-      isAdult: isAdult,
-      addedAt: now,
-      updatedAt: now,
-      channelCount: 1,
-    );
-    _playlists.add(playlist);
-    _entries[id] = <PlaylistEntry>[
-      const PlaylistEntry(
-        name: 'Added Live',
-        url: 'https://example.com/added.m3u8',
-        kind: MediaKind.live,
-      ),
-    ];
-    return playlist;
-  }
-
-  @override
-  Future<void> rename(String id, String name) async {
-    final index = _playlists.indexWhere((playlist) => playlist.id == id);
-    if (index == -1) throw const PlaylistException('Missing');
-    _playlists[index] = _playlists[index].copyWith(name: name);
-  }
-
-  @override
-  Future<void> remove(String id) async {
-    _playlists.removeWhere((playlist) => playlist.id == id);
-    _entries.remove(id);
-  }
-
-  @override
-  Future<Playlist> refresh(String id) async {
-    final index = _playlists.indexWhere((playlist) => playlist.id == id);
-    if (index == -1) throw const PlaylistException('Missing');
-    if (refreshedEntries.containsKey(id)) {
-      _entries[id] = List<PlaylistEntry>.of(refreshedEntries[id]!);
-    }
-    final updated = _playlists[index].copyWith(
-      updatedAt: DateTime.utc(2026, 12, 5, 13),
-      channelCount: (_entries[id] ?? const <PlaylistEntry>[])
-          .where((entry) => entry.kind == MediaKind.live)
-          .length,
-    );
-    _playlists[index] = updated;
-    return updated;
-  }
-
-  @override
-  Future<List<PlaylistEntry>> entries(
-    String id, {
-    bool allowDownload = true,
-  }) async {
-    entriesCalls.add(_RecordedEntriesCall(id, allowDownload: allowDownload));
-    if (failingEntryIds.contains(id)) {
-      throw const PlaylistException('Could not load playlist cache.');
-    }
-    return List<PlaylistEntry>.unmodifiable(
-      _entries[id] ?? const <PlaylistEntry>[],
-    );
-  }
-}
-
 Playlist _playlist(String id, {bool isAdult = false, String name = 'List'}) {
   return Playlist(
     id: id,
@@ -214,7 +109,7 @@ void main() {
       () async {
         final favId = entryToChannel('p1', _entryA).id;
         final channelRepo = _ThrowingChannelRepository();
-        final playlistRepo = _FakePlaylistRepository(
+        final playlistRepo = FakePlaylistRepository(
           initialPlaylists: [_playlist('p1')],
           initialEntries: {
             'p1': [_entryA],
@@ -254,7 +149,7 @@ void main() {
           _catalogChannel('Alpha.us'),
           _catalogChannel('Beta.fr'),
         ]),
-        playlistRepository: _FakePlaylistRepository(
+        playlistRepository: FakePlaylistRepository(
           initialPlaylists: [_playlist('p1'), _playlist('p2')],
           initialEntries: {
             'p1': [_entryA],
@@ -289,7 +184,7 @@ void main() {
           values: {
             'favourite_channel_ids': [adultFav, safeFav],
           },
-          playlistRepository: _FakePlaylistRepository(
+          playlistRepository: FakePlaylistRepository(
             initialPlaylists: [
               _playlist('safe'),
               _playlist('adult', isAdult: true),
@@ -346,7 +241,7 @@ void main() {
         },
         channelRepository:
             _FakeChannelRepository([_catalogChannel('Alpha.us')]),
-        playlistRepository: _FakePlaylistRepository(
+        playlistRepository: FakePlaylistRepository(
           initialPlaylists: [_playlist('p1'), _playlist('p2')],
           initialEntries: {
             'p1': [_entryA],
@@ -382,7 +277,7 @@ void main() {
         kind: MediaKind.live,
         group: 'Sports',
       );
-      final repo = _FakePlaylistRepository(
+      final repo = FakePlaylistRepository(
         initialPlaylists: [_playlist('p1')],
         initialEntries: {
           'p1': [inNews, inSports],
@@ -407,7 +302,7 @@ void main() {
 
     test('duplicate url+name entries get distinct channel ids', () async {
       final container = await testContainer(
-        playlistRepository: _FakePlaylistRepository(
+        playlistRepository: FakePlaylistRepository(
           initialPlaylists: [_playlist('p1')],
           initialEntries: {
             'p1': [_entryA, _movieEntry, _entryA],
@@ -427,7 +322,7 @@ void main() {
       'favourites only read playlists with saved ids and set allowDownload=false',
       () async {
         final favA = entryToChannel('p1', _entryA).id;
-        final playlistRepo = _FakePlaylistRepository(
+        final playlistRepo = FakePlaylistRepository(
           initialPlaylists: [_playlist('p1'), _playlist('p2')],
           initialEntries: {
             'p1': [_entryA],
@@ -461,7 +356,7 @@ void main() {
       final favBad = entryToChannel('bad', _entryA).id;
       final favGood = entryToChannel('good', _entryB).id;
 
-      final playlistRepo = _FakePlaylistRepository(
+      final playlistRepo = FakePlaylistRepository(
         initialPlaylists: [_playlist('bad'), _playlist('good')],
         initialEntries: {
           'good': [_entryB],
@@ -492,7 +387,7 @@ void main() {
       () async {
         final container = await testContainer(
           values: {'allow_adult_channels': true},
-          playlistRepository: _FakePlaylistRepository(
+          playlistRepository: FakePlaylistRepository(
             initialPlaylists: [_playlist('adult', isAdult: true)],
             initialEntries: {
               'adult': [_entryA],
@@ -536,7 +431,7 @@ void main() {
 
     test('playlistsNotifier add, rename, and refresh update state and channels',
         () async {
-      final playlistRepo = _FakePlaylistRepository();
+      final playlistRepo = FakePlaylistRepository();
       final container = await testContainer(playlistRepository: playlistRepo);
 
       final added = await container.read(playlistsProvider.notifier).add(
@@ -574,7 +469,7 @@ void main() {
         'empty favourites resolves synchronously without touching repositories',
         () async {
       final channelRepo = _ThrowingChannelRepository();
-      final playlistRepo = _FakePlaylistRepository(
+      final playlistRepo = FakePlaylistRepository(
         initialPlaylists: [_playlist('p1')],
       );
 
@@ -596,7 +491,7 @@ void main() {
       final staleFav = entryToChannel('p1', _entryB).id;
       final validFav = entryToChannel('p1', _entryA).id;
 
-      final playlistRepo = _FakePlaylistRepository(
+      final playlistRepo = FakePlaylistRepository(
         initialPlaylists: [_playlist('p1'), _playlist('bad')],
         initialEntries: {
           'p1': [_entryA],
@@ -641,7 +536,7 @@ void main() {
             'allow_adult_channels': true,
             'favourite_channel_ids': [adultFav, safeFav],
           },
-          playlistRepository: _FakePlaylistRepository(
+          playlistRepository: FakePlaylistRepository(
             initialPlaylists: [
               _playlist('safe'),
               _playlist('adult', isAdult: true),
@@ -689,7 +584,7 @@ void main() {
     test(
       'cachedPlaylistChannelsProvider disposes after last listener closes',
       () async {
-        final playlistRepo = _FakePlaylistRepository(
+        final playlistRepo = FakePlaylistRepository(
           initialPlaylists: [_playlist('p')],
           initialEntries: {
             'p': [_entryA],
@@ -727,7 +622,7 @@ void main() {
       'favouriteChannelsProvider and playlistChannelsProvider release channels on dispose',
       () async {
         final favId = entryToChannel('p', _entryA).id;
-        final playlistRepo = _FakePlaylistRepository(
+        final playlistRepo = FakePlaylistRepository(
           initialPlaylists: [_playlist('p')],
           initialEntries: {
             'p': [_entryA],

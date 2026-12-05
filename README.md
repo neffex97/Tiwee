@@ -7,6 +7,7 @@
 - **Filter Options**: Easily filter channels by country or category.
 - **Modern UI**: A sleek, user-friendly interface inspired by contemporary design principles.
 - **API Integration**: Utilizes the [IPTV-org API](https://github.com/iptv-org/api) for a vast and up-to-date selection of channels.
+- **Custom Playlists**: Add your own M3U/M3U8 playlists by URL and browse their live channels by group.
 
 ## Technology Stack
 - **Frontend**: Flutter
