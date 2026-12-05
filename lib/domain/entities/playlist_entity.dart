@@ -1,7 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 /// Supported playlist source formats.
-enum PlaylistType { m3u }
+enum PlaylistType { m3u, xtream }
 
 /// Classification of an entry inside a playlist.
 enum MediaKind { live, movie, series }
@@ -17,6 +17,8 @@ class Playlist extends Equatable {
     this.isAdult = false,
     this.updatedAt,
     this.channelCount = 0,
+    this.userAgent,
+    this.hasCredentials = false,
   });
 
   factory Playlist.fromJson(Map<String, dynamic> json) {
@@ -34,6 +36,8 @@ class Playlist extends Equatable {
       isAdult: json['isAdult'] as bool? ?? false,
       updatedAt: rawUpdated == null ? null : DateTime.parse(rawUpdated),
       channelCount: json['channelCount'] as int? ?? 0,
+      userAgent: json['userAgent'] as String?,
+      hasCredentials: json['hasCredentials'] as bool? ?? false,
     );
   }
 
@@ -45,6 +49,8 @@ class Playlist extends Equatable {
   final DateTime addedAt;
   final DateTime? updatedAt;
   final int channelCount;
+  final String? userAgent;
+  final bool hasCredentials;
 
   /// Hostname extracted from [url] so credentials/paths are never surfaced.
   String get host => Uri.tryParse(url)?.host ?? '';
@@ -59,6 +65,8 @@ class Playlist extends Equatable {
       'addedAt': addedAt.toIso8601String(),
       'updatedAt': updatedAt?.toIso8601String(),
       'channelCount': channelCount,
+      'userAgent': userAgent,
+      'hasCredentials': hasCredentials,
     };
   }
 
@@ -71,6 +79,9 @@ class Playlist extends Equatable {
     DateTime? addedAt,
     DateTime? updatedAt,
     int? channelCount,
+    String? userAgent,
+    bool clearUserAgent = false,
+    bool? hasCredentials,
   }) {
     return Playlist(
       id: id ?? this.id,
@@ -81,6 +92,8 @@ class Playlist extends Equatable {
       addedAt: addedAt ?? this.addedAt,
       updatedAt: updatedAt ?? this.updatedAt,
       channelCount: channelCount ?? this.channelCount,
+      userAgent: clearUserAgent ? null : (userAgent ?? this.userAgent),
+      hasCredentials: hasCredentials ?? this.hasCredentials,
     );
   }
 
@@ -99,6 +112,8 @@ class Playlist extends Equatable {
         addedAt,
         updatedAt,
         channelCount,
+        userAgent,
+        hasCredentials,
       ];
 }
 

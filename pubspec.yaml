@@ -54,6 +54,7 @@ dependencies:
   animate_do: ^5.1.0
   shared_preferences: ^2.5.5
   package_info_plus: ^10.2.1
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:

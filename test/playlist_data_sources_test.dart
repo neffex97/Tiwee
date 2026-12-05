@@ -10,6 +10,7 @@ import 'package:tiwee/data/datasources/iptv_remote_data_source.dart';
 import 'package:tiwee/data/datasources/playlist_remote_data_source.dart';
 import 'package:tiwee/data/datasources/preferences_store.dart';
 import 'package:tiwee/data/playlist_cache_codec.dart';
+import 'package:tiwee/domain/entities/playlist_credentials.dart';
 import 'package:tiwee/domain/entities/playlist_entity.dart';
 
 import 'helpers.dart';
@@ -80,8 +81,79 @@ void main() {
       );
     });
 
+    test('refuses initial request URL with userinfo without sending request',
+        () async {
+      var requests = 0;
+      final dio = Dio()
+        ..httpClientAdapter = _FakeHttpClientAdapter((options) async {
+          requests++;
+          return ResponseBody.fromString('#EXTM3U\n', 200);
+        });
+      final dataSource = PlaylistRemoteDataSource(dio: dio);
+
+      await expectLater(
+        () => dataSource.fetch('https://u:p@h/l.m3u'),
+        throwsA(
+          isA<ApiException>()
+              .having(
+                (e) => e.message,
+                'message',
+                'Enter the login in the username and password fields instead of the address.',
+              )
+              .having(
+                (e) => e.toString(),
+                'toString',
+                allOf(
+                  isNot(contains('u:p')),
+                  isNot(contains('l.m3u')),
+                ),
+              ),
+        ),
+      );
+      expect(requests, 0);
+    });
+
+    test('refuses redirect target with userinfo without making second request',
+        () async {
+      var requests = 0;
+      final dio = Dio()
+        ..httpClientAdapter = _FakeHttpClientAdapter((options) async {
+          requests++;
+          return ResponseBody.fromString(
+            '',
+            302,
+            headers: {
+              'location': ['https://u:p@other/x.m3u'],
+            },
+          );
+        });
+      final dataSource = PlaylistRemoteDataSource(dio: dio);
+
+      await expectLater(
+        () => dataSource.fetch('https://example.com/list.m3u'),
+        throwsA(
+          isA<ApiException>()
+              .having(
+                (e) => e.message,
+                'message',
+                'Enter the login in the username and password fields instead of the address.',
+              )
+              .having(
+                (e) => e.toString(),
+                'toString',
+                allOf(
+                  isNot(contains('u:p')),
+                  isNot(contains('other')),
+                  isNot(contains('x.m3u')),
+                ),
+              ),
+        ),
+      );
+      expect(requests, 1);
+    });
+
     test('connection error message never leaks credentials or host', () async {
-      const secretUrl = 'http://u:secret@host/list.m3u?password=secret';
+      const secretUrl = 'http://host/list.m3u?password=secret';
       final dio = Dio()
         ..httpClientAdapter = _FakeHttpClientAdapter((options) async {
           throw DioException(
@@ -160,6 +232,454 @@ void main() {
       final result = await dataSource.fetch('https://example.com/list.m3u');
       expect(result, startsWith('#EXTM3U'));
       expect(result, contains('\uFFFD'));
+    });
+
+    test('sends exact Basic Authorization and User-Agent headers', () async {
+      final capturedHeaders = <Map<String, dynamic>>[];
+      final dio = Dio()
+        ..httpClientAdapter = _FakeHttpClientAdapter((options) async {
+          capturedHeaders.add(Map<String, dynamic>.from(options.headers));
+          return ResponseBody.fromString('#EXTM3U\n', 200);
+        });
+      final dataSource = PlaylistRemoteDataSource(dio: dio);
+      const creds = PlaylistCredentials(username: 'u@x', password: 'p:w/ü');
+
+      await dataSource.fetch(
+        'https://example.com/list.m3u',
+        basicAuth: creds,
+        userAgent: '  Tiwee/2.0  ',
+      );
+
+      expect(capturedHeaders, hasLength(1));
+      final expectedAuth = 'Basic ${base64.encode(utf8.encode('u@x:p:w/ü'))}';
+      expect(capturedHeaders.single['Authorization'], expectedAuth);
+      expect(capturedHeaders.single['User-Agent'], 'Tiwee/2.0');
+    });
+
+    test('omits Authorization when basicAuth is null', () async {
+      late Map<String, dynamic> headers;
+      final dio = Dio()
+        ..httpClientAdapter = _FakeHttpClientAdapter((options) async {
+          headers = Map<String, dynamic>.from(options.headers);
+          return ResponseBody.fromString('#EXTM3U\n', 200);
+        });
+      final dataSource = PlaylistRemoteDataSource(dio: dio);
+
+      await dataSource.fetch(
+        'https://example.com/list.m3u',
+        userAgent: '   ',
+      );
+
+      expect(headers.containsKey('Authorization'), isFalse);
+      expect(headers.containsKey('User-Agent'), isFalse);
+    });
+
+    test('keeps Authorization on same-origin redirect', () async {
+      final seen = <({Uri uri, Object? auth, Object? ua})>[];
+      final dio = Dio()
+        ..httpClientAdapter = _FakeHttpClientAdapter((options) async {
+          seen.add(
+            (
+              uri: options.uri,
+              auth: options.headers['Authorization'],
+              ua: options.headers['User-Agent'],
+            ),
+          );
+          if (seen.length == 1) {
+            return ResponseBody.fromString(
+              '',
+              302,
+              headers: {
+                'location': ['https://example.com:443/v2/list.m3u'],
+              },
+            );
+          }
+          return ResponseBody.fromString('#EXTM3U\n', 200);
+        });
+      final dataSource = PlaylistRemoteDataSource(dio: dio);
+      const creds = PlaylistCredentials(username: 'u', password: 'p');
+
+      final body = await dataSource.fetch(
+        'https://example.com/list.m3u',
+        basicAuth: creds,
+        userAgent: 'Tiwee/1.0',
+      );
+
+      expect(body, '#EXTM3U\n');
+      expect(seen, hasLength(2));
+      expect(seen[0].auth, 'Basic ${base64.encode(utf8.encode('u:p'))}');
+      expect(seen[1].auth, seen[0].auth);
+      expect(seen[1].ua, 'Tiwee/1.0');
+    });
+
+    test('drops Authorization on cross-origin redirect and never re-attaches',
+        () async {
+      final seen = <({Uri uri, Object? auth})>[];
+      final dio = Dio()
+        ..httpClientAdapter = _FakeHttpClientAdapter((options) async {
+          seen.add(
+            (
+              uri: options.uri,
+              auth: options.headers['Authorization'],
+            ),
+          );
+          if (seen.length == 1) {
+            return ResponseBody.fromString(
+              '',
+              302,
+              headers: {
+                'location': ['https://cdn.other.com/list.m3u'],
+              },
+            );
+          }
+          if (seen.length == 2) {
+            return ResponseBody.fromString(
+              '',
+              307,
+              headers: {
+                'location': ['https://example.com/final.m3u'],
+              },
+            );
+          }
+          return ResponseBody.fromString('#EXTM3U\n', 200);
+        });
+      final dataSource = PlaylistRemoteDataSource(dio: dio);
+
+      final body = await dataSource.fetch(
+        'https://example.com/list.m3u',
+        basicAuth: const PlaylistCredentials(username: 'u', password: 'secret'),
+      );
+
+      expect(body, '#EXTM3U\n');
+      expect(seen, hasLength(3));
+      expect(seen[0].auth, isNotNull);
+      expect(seen[1].auth, isNull);
+      expect(seen[2].auth, isNull);
+    });
+
+    test(
+        'refuses https to http redirect with basicAuth for same and different host without second request',
+        () async {
+      for (final target in [
+        'http://example.com/list.m3u',
+        'http://other.com/list.m3u',
+      ]) {
+        var requests = 0;
+        final dio = Dio()
+          ..httpClientAdapter = _FakeHttpClientAdapter((options) async {
+            requests++;
+            return ResponseBody.fromString(
+              '',
+              302,
+              headers: {
+                'location': [target],
+              },
+            );
+          });
+        final dataSource = PlaylistRemoteDataSource(dio: dio);
+
+        await expectLater(
+          () => dataSource.fetch(
+            'https://example.com/list.m3u',
+            basicAuth: const PlaylistCredentials(
+              username: 'alice',
+              password: 'secret',
+            ),
+          ),
+          throwsA(
+            isA<ApiException>()
+                .having(
+                  (e) => e.message,
+                  'message',
+                  'The playlist server redirected to an insecure address.',
+                )
+                .having(
+                  (e) => e.toString(),
+                  'toString',
+                  allOf(
+                    isNot(contains('example.com')),
+                    isNot(contains('other.com')),
+                    isNot(contains('alice')),
+                    isNot(contains('secret')),
+                  ),
+                ),
+          ),
+        );
+        expect(requests, 1);
+      }
+    });
+
+    test('allows https to http redirect when no credentials are attached',
+        () async {
+      var requests = 0;
+      final dio = Dio()
+        ..httpClientAdapter = _FakeHttpClientAdapter((options) async {
+          requests++;
+          if (requests == 1) {
+            return ResponseBody.fromString(
+              '',
+              302,
+              headers: {
+                'location': ['http://example.com/list.m3u'],
+              },
+            );
+          }
+          return ResponseBody.fromString('#EXTM3U\n', 200);
+        });
+      final dataSource = PlaylistRemoteDataSource(dio: dio);
+
+      final body = await dataSource.fetch('https://example.com/list.m3u');
+      expect(body, '#EXTM3U\n');
+      expect(requests, 2);
+    });
+
+    test('credentialedUrl enforces downgrade and cross-origin rules', () async {
+      // 1. https -> http refused without making second request.
+      var requests = 0;
+      final downgradeDio = Dio()
+        ..httpClientAdapter = _FakeHttpClientAdapter((options) async {
+          requests++;
+          return ResponseBody.fromString(
+            '',
+            302,
+            headers: {
+              'location': ['http://panel.example.com/get.php'],
+            },
+          );
+        });
+      await expectLater(
+        () => PlaylistRemoteDataSource(dio: downgradeDio).fetch(
+          'https://panel.example.com/get.php?username=u&password=secret',
+          credentialedUrl: true,
+        ),
+        throwsA(
+          isA<ApiException>()
+              .having(
+                (e) => e.message,
+                'message',
+                'The playlist server redirected to an insecure address.',
+              )
+              .having(
+                (e) => e.toString(),
+                'toString',
+                allOf(
+                  isNot(contains('panel.example.com')),
+                  isNot(contains('secret')),
+                ),
+              ),
+        ),
+      );
+      expect(requests, 1);
+
+      // 2. Cross-origin refused without making second request.
+      requests = 0;
+      final crossOriginDio = Dio()
+        ..httpClientAdapter = _FakeHttpClientAdapter((options) async {
+          requests++;
+          return ResponseBody.fromString(
+            '',
+            302,
+            headers: {
+              'location': ['https://other.example.com/get.php'],
+            },
+          );
+        });
+      await expectLater(
+        () => PlaylistRemoteDataSource(dio: crossOriginDio).fetch(
+          'https://panel.example.com/get.php?username=u&password=secret',
+          credentialedUrl: true,
+        ),
+        throwsA(
+          isA<ApiException>()
+              .having(
+                (e) => e.message,
+                'message',
+                'The playlist server redirected to a different address. '
+                    'Enter that address as the server instead.',
+              )
+              .having(
+                (e) => e.toString(),
+                'toString',
+                allOf(
+                  isNot(contains('panel.example.com')),
+                  isNot(contains('other.example.com')),
+                  isNot(contains('secret')),
+                ),
+              ),
+        ),
+      );
+      expect(requests, 1);
+
+      // 3. Same-origin redirect is followed.
+      requests = 0;
+      final sameOriginDio = Dio()
+        ..httpClientAdapter = _FakeHttpClientAdapter((options) async {
+          requests++;
+          if (requests == 1) {
+            return ResponseBody.fromString(
+              '',
+              302,
+              headers: {
+                'location': ['/v2/get.php?username=u&password=secret'],
+              },
+            );
+          }
+          return ResponseBody.fromString('#EXTM3U\n', 200);
+        });
+      final body = await PlaylistRemoteDataSource(dio: sameOriginDio).fetch(
+        'https://panel.example.com/get.php?username=u&password=secret',
+        credentialedUrl: true,
+      );
+      expect(body, '#EXTM3U\n');
+      expect(requests, 2);
+    });
+
+    test('follows 5 redirects and fails on 6th redirect', () async {
+      var hops = 0;
+      final fiveHopsDio = Dio()
+        ..httpClientAdapter = _FakeHttpClientAdapter((options) async {
+          hops++;
+          if (hops <= 5) {
+            return ResponseBody.fromString(
+              '',
+              302,
+              headers: {
+                'location': ['/hop/$hops'],
+              },
+            );
+          }
+          return ResponseBody.fromString('#EXTM3U\n', 200);
+        });
+      expect(
+        await PlaylistRemoteDataSource(dio: fiveHopsDio)
+            .fetch('https://example.com/start'),
+        '#EXTM3U\n',
+      );
+      expect(hops, 6);
+
+      var sixHops = 0;
+      final sixHopsDio = Dio()
+        ..httpClientAdapter = _FakeHttpClientAdapter((options) async {
+          sixHops++;
+          return ResponseBody.fromString(
+            '',
+            302,
+            headers: {
+              'location': ['/hop/$sixHops'],
+            },
+          );
+        });
+      await expectLater(
+        () => PlaylistRemoteDataSource(dio: sixHopsDio).fetch(
+          'https://example.com/start',
+          basicAuth:
+              const PlaylistCredentials(username: 'u', password: 'secret'),
+        ),
+        throwsA(
+          isA<ApiException>()
+              .having(
+                (e) => e.message,
+                'message',
+                'Too many redirects while loading the playlist.',
+              )
+              .having(
+                (e) => e.toString(),
+                'toString',
+                allOf(
+                  isNot(contains('example.com')),
+                  isNot(contains('secret')),
+                ),
+              ),
+        ),
+      );
+    });
+
+    test('rejects non-http redirect targets and 3xx without Location',
+        () async {
+      final ftpRedirectDio = Dio()
+        ..httpClientAdapter = _FakeHttpClientAdapter(
+          (_) async => ResponseBody.fromString(
+            '',
+            302,
+            headers: {
+              'location': ['ftp://other.example.com/list.m3u'],
+            },
+          ),
+        );
+      await expectLater(
+        () => PlaylistRemoteDataSource(dio: ftpRedirectDio)
+            .fetch('https://example.com/list.m3u'),
+        throwsA(
+          isA<ApiException>()
+              .having(
+                (e) => e.message,
+                'message',
+                'Please enter a valid http or https URL.',
+              )
+              .having(
+                (e) => e.toString(),
+                'toString',
+                isNot(contains('other.example.com')),
+              ),
+        ),
+      );
+
+      final missingLocationDio = Dio()
+        ..httpClientAdapter = _FakeHttpClientAdapter(
+          (_) async => ResponseBody.fromString('', 302),
+        );
+      await expectLater(
+        () => PlaylistRemoteDataSource(dio: missingLocationDio)
+            .fetch('https://example.com/list.m3u'),
+        throwsA(
+          isA<ApiException>()
+              .having(
+                (e) => e.message,
+                'message',
+                'The server rejected the playlist request.',
+              )
+              .having((e) => e.statusCode, 'statusCode', 302),
+        ),
+      );
+    });
+
+    test('maps 401 and 403 to login rejection message with statusCode',
+        () async {
+      for (final code in [401, 403]) {
+        final dio = Dio()
+          ..httpClientAdapter = _FakeHttpClientAdapter(
+            (_) async => ResponseBody.fromString('Unauthorized', code),
+          );
+        final dataSource = PlaylistRemoteDataSource(dio: dio);
+
+        await expectLater(
+          () => dataSource.fetch(
+            'https://example.com/list.m3u',
+            basicAuth: const PlaylistCredentials(
+              username: 'alice',
+              password: 'secret',
+            ),
+          ),
+          throwsA(
+            isA<ApiException>()
+                .having(
+                  (e) => e.message,
+                  'message',
+                  'The provider rejected the login. Check your username and password.',
+                )
+                .having((e) => e.statusCode, 'statusCode', code)
+                .having(
+                  (e) => e.toString(),
+                  'toString',
+                  allOf(
+                    isNot(contains('example.com')),
+                    isNot(contains('alice')),
+                    isNot(contains('secret')),
+                  ),
+                ),
+          ),
+        );
+      }
     });
   });
 

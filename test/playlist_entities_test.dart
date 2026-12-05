@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tiwee/data/playlist_channel_mapper.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
+import 'package:tiwee/domain/entities/playlist_credentials.dart';
 import 'package:tiwee/domain/entities/playlist_entity.dart';
 
 void main() {
@@ -28,6 +29,64 @@ void main() {
       expect(nullablePlaylist.type, PlaylistType.m3u);
       expect(nullablePlaylist.isAdult, isFalse);
       expect(nullablePlaylist.channelCount, 0);
+      expect(nullablePlaylist.userAgent, isNull);
+      expect(nullablePlaylist.hasCredentials, isFalse);
+    });
+
+    test('loads old json without userAgent, hasCredentials, or xtream', () {
+      final oldJson = <String, dynamic>{
+        'id': 'legacy-1',
+        'name': 'Legacy List',
+        'url': 'https://example.com/legacy.m3u',
+        'type': 'm3u',
+        'isAdult': false,
+        'addedAt': '2026-12-05T10:30:00.000Z',
+        'updatedAt': null,
+        'channelCount': 5,
+      };
+
+      final loaded = Playlist.fromJson(oldJson);
+
+      expect(loaded.userAgent, isNull);
+      expect(loaded.hasCredentials, isFalse);
+      expect(loaded.type, PlaylistType.m3u);
+    });
+
+    test('round-trips xtream, userAgent, and hasCredentials without secrets',
+        () {
+      final playlist = Playlist(
+        id: 'x1',
+        name: 'Provider X',
+        url: 'https://panel.example.com:8443',
+        type: PlaylistType.xtream,
+        addedAt: DateTime.utc(2026, 12, 5, 10),
+        userAgent: 'TiweePlayer/2.0',
+        hasCredentials: true,
+      );
+
+      final json = playlist.toJson();
+      expect(json.containsKey('username'), isFalse);
+      expect(json.containsKey('password'), isFalse);
+      expect(Playlist.fromJson(json), playlist);
+    });
+
+    test('copyWith clears userAgent when clearUserAgent is true', () {
+      final playlist = Playlist(
+        id: 'p1',
+        name: 'My IPTV',
+        url: 'https://example.com/list.m3u',
+        addedAt: DateTime.utc(2026, 12, 5),
+        userAgent: 'CustomUA/1.0',
+        hasCredentials: true,
+      );
+
+      final kept = playlist.copyWith(name: 'Renamed');
+      expect(kept.userAgent, 'CustomUA/1.0');
+      expect(kept.hasCredentials, isTrue);
+
+      final cleared = playlist.copyWith(clearUserAgent: true);
+      expect(cleared.userAgent, isNull);
+      expect(cleared.hasCredentials, isTrue);
     });
 
     test('host strips credentials, port, path, and query', () {
@@ -50,6 +109,31 @@ void main() {
       );
 
       expect(playlist.host, '');
+    });
+  });
+
+  group('PlaylistCredentials', () {
+    test('round-trips through json and redacts toString', () {
+      const creds = PlaylistCredentials(
+        username: 'alice',
+        password: 'hunter2',
+      );
+
+      expect(PlaylistCredentials.fromJson(creds.toJson()), creds);
+      expect(creds.stringify, isFalse);
+      expect(creds.toString(), 'PlaylistCredentials(***)');
+      expect(creds.toString(), isNot(contains('hunter2')));
+      expect(creds.toString(), isNot(contains('alice')));
+
+      final playlist = Playlist(
+        id: 'p1',
+        name: 'Test',
+        url: 'https://alice:hunter2@example.com/list.m3u',
+        addedAt: DateTime.utc(2026, 12, 5),
+        hasCredentials: true,
+      );
+      expect(playlist.toString(), isNot(contains('hunter2')));
+      expect(playlist.toString(), isNot(contains('alice')));
     });
   });
 

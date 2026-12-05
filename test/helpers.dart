@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/data/datasources/playlist_remote_data_source.dart';
+import 'package:tiwee/domain/entities/playlist_credentials.dart';
 import 'package:tiwee/domain/entities/playlist_entity.dart';
 import 'package:tiwee/domain/repositories/i_channel_repository.dart';
 import 'package:tiwee/domain/repositories/i_playlist_repository.dart';
@@ -74,13 +75,24 @@ class FakePlaylistDataSource extends PlaylistRemoteDataSource {
   final Map<String, String> responses;
   Exception? error;
   int calls = 0;
+  PlaylistCredentials? lastBasicAuth;
+  String? lastUserAgent;
+  bool? lastCredentialedUrl;
 
   /// Optional handler for deterministic async control in concurrency tests.
   Future<String> Function(String url)? onFetch;
 
   @override
-  Future<String> fetch(String url) async {
+  Future<String> fetch(
+    String url, {
+    PlaylistCredentials? basicAuth,
+    String? userAgent,
+    bool credentialedUrl = false,
+  }) async {
     calls++;
+    lastBasicAuth = basicAuth;
+    lastUserAgent = userAgent;
+    lastCredentialedUrl = credentialedUrl;
     final handler = onFetch;
     if (handler != null) {
       return handler(url);
