@@ -5,8 +5,9 @@ import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
 import 'package:tiwee/domain/entities/category_entity.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
+import 'package:tiwee/domain/entities/playlist_entity.dart';
 import 'package:tiwee/gen/assets.gen.dart';
-import 'package:tiwee/presentation/screens/home/playlists_page.dart';
+import 'package:tiwee/presentation/screens/home/playlist_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/sorted_by_category_page.dart';
 import 'package:tiwee/presentation/screens/home/sorted_by_country_page.dart';
 import 'package:tiwee/presentation/widgets/clock_label.dart';
@@ -79,19 +80,7 @@ class _MenuGrid extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final playlistsChannelCount = ref.watch(
-      visiblePlaylistsProvider.select(
-        (list) =>
-            list.fold<int>(0, (sum, playlist) => sum + playlist.channelCount),
-      ),
-    );
-    final playlistsCard = _MenuCard(
-      card: _MenuCardConfig.playlists,
-      allChannels: const [],
-      categoryChannels: const [],
-      playlistsChannelCount: playlistsChannelCount,
-      displayName: _MenuCardConfig.playlists.title,
-    );
+    final playlists = ref.watch(visiblePlaylistsProvider);
 
     final error =
         channels.error ?? categories.error ?? channelsByCategory.error;
@@ -99,31 +88,13 @@ class _MenuGrid extends ConsumerWidget {
         categories.isLoading ||
         channelsByCategory.isLoading;
     if (error != null || isLoading) {
-      return LayoutBuilder(
-        builder: (context, constraints) {
-          final cardHeight = constraints.maxHeight <= 142
-              ? constraints.maxHeight
-              : (constraints.maxHeight * 0.42).clamp(142.0, 168.0);
-          return Column(
-            children: [
-              SizedBox(
-                width: double.infinity,
-                height: cardHeight,
-                child: playlistsCard,
+      return error != null
+          ? CatalogErrorView(error: error)
+          : Center(
+              child: Assets.animation.loading.lottie(
+                width: size.width / 4,
               ),
-              Expanded(
-                child: error != null
-                    ? CatalogErrorView(error: error)
-                    : Center(
-                        child: Assets.animation.loading.lottie(
-                          width: size.width / 4,
-                        ),
-                      ),
-              ),
-            ],
-          );
-        },
-      );
+            );
     }
 
     final channelList = channels.value ?? const [];
@@ -134,6 +105,15 @@ class _MenuGrid extends ConsumerWidget {
     };
 
     final cards = _MenuCardConfig.defaults;
+    // Each imported playlist gets its own card right after Live Tv; there is
+    // no permanent "My playlists" card. Management lives in Settings.
+    final entries = <_MenuEntry>[
+      for (var index = 0; index < cards.length; index++) ...[
+        _MenuEntry.category(cards[index]),
+        if (index == 0)
+          for (final playlist in playlists) _MenuEntry.playlist(playlist),
+      ],
+    ];
 
     return RefreshIndicator(
       onRefresh: ref.read(catalogRefresherProvider).refreshQuietly,
@@ -146,18 +126,22 @@ class _MenuGrid extends ConsumerWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             scrollDirection: isLandscape ? Axis.horizontal : Axis.vertical,
             children: [
-              for (var index = 0; index < cards.length; index++)
-                _MenuCard(
-                  card: cards[index],
-                  allChannels: channelList,
-                  categoryChannels:
-                      categoryMap[cards[index].categoryId] ?? const [],
-                  playlistsChannelCount: playlistsChannelCount,
-                  displayName: cards[index].categoryId == null
-                      ? cards[index].title
-                      : categoryNames[cards[index].categoryId] ??
-                          cards[index].title,
-                ),
+              for (final entry in entries)
+                entry.playlist != null
+                    ? _PlaylistMenuCard(
+                        key: ValueKey('menu-playlist-${entry.playlist!.id}'),
+                        playlist: entry.playlist!,
+                      )
+                    : _MenuCard(
+                        card: entry.card!,
+                        allChannels: channelList,
+                        categoryChannels:
+                            categoryMap[entry.card!.categoryId] ?? const [],
+                        displayName: entry.card!.categoryId == null
+                            ? entry.card!.title
+                            : categoryNames[entry.card!.categoryId] ??
+                                entry.card!.title,
+                      ),
             ],
           );
         },
@@ -166,29 +150,31 @@ class _MenuGrid extends ConsumerWidget {
   }
 }
 
+class _MenuEntry {
+  const _MenuEntry.category(_MenuCardConfig this.card) : playlist = null;
+  const _MenuEntry.playlist(Playlist this.playlist) : card = null;
+
+  final _MenuCardConfig? card;
+  final Playlist? playlist;
+}
+
 class _MenuCard extends StatelessWidget {
   const _MenuCard({
     required this.card,
     required this.allChannels,
     required this.categoryChannels,
-    required this.playlistsChannelCount,
     required this.displayName,
   });
 
   final _MenuCardConfig card;
   final List<ChannelEntity> allChannels;
   final List<ChannelEntity> categoryChannels;
-  final int playlistsChannelCount;
   final String displayName;
 
   @override
   Widget build(BuildContext context) {
-    final isLive = !card.isPlaylists && card.categoryId == null;
-    final channelsCount = card.isPlaylists
-        ? playlistsChannelCount
-        : isLive
-            ? allChannels.length
-            : categoryChannels.length;
+    final isLive = card.categoryId == null;
+    final channelsCount = isLive ? allChannels.length : categoryChannels.length;
 
     return FadeInUp(
       child: Padding(
@@ -197,17 +183,13 @@ class _MenuCard extends StatelessWidget {
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
-              builder: (context) => card.isPlaylists
-                  ? const PlaylistsPage()
-                  : isLive
-                      ? SortedByCountryPage(
-                          allChannelsCount: allChannels.length,
-                        )
-                      : SortedByCategoryPage(
-                          categoryId: card.categoryId!,
-                          categoryTitle: displayName,
-                          preloadedChannels: categoryChannels,
-                        ),
+              builder: (context) => isLive
+                  ? SortedByCountryPage(allChannelsCount: allChannels.length)
+                  : SortedByCategoryPage(
+                      categoryId: card.categoryId!,
+                      categoryTitle: displayName,
+                      preloadedChannels: categoryChannels,
+                    ),
             ),
           ),
           child: BigCardChannels(
@@ -222,30 +204,50 @@ class _MenuCard extends StatelessWidget {
   }
 }
 
+/// Menu card for one imported playlist; opens that playlist's channels.
+class _PlaylistMenuCard extends StatelessWidget {
+  const _PlaylistMenuCard({required this.playlist, super.key});
+
+  final Playlist playlist;
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeInUp(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        child: GestureDetector(
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (context) => PlaylistChannelsPage(playlist: playlist),
+            ),
+          ),
+          child: BigCardChannels(
+            channelsCount: playlist.channelCount,
+            icon: Assets.icons.entertainment,
+            text: playlist.name,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _MenuCardConfig {
   const _MenuCardConfig({
     required this.title,
     required this.icon,
     this.categoryId,
-    this.isPlaylists = false,
   });
 
   final String title;
   final SvgGenImage icon;
   final String? categoryId;
-  final bool isPlaylists;
-
-  static final _MenuCardConfig playlists = _MenuCardConfig(
-    title: 'My playlists',
-    icon: Assets.icons.entertainment,
-    isPlaylists: true,
-  );
 
   // Not const: the generated asset refs are getters, so the list is built
   // once at first use instead of being folded into a const literal.
   static final List<_MenuCardConfig> defaults = [
     _MenuCardConfig(title: 'Live Tv', icon: Assets.icons.tv),
-    playlists,
     _MenuCardConfig(
       title: 'Movies',
       icon: Assets.icons.popcorn,

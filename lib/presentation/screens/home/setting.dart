@@ -11,6 +11,7 @@ import 'package:tiwee/core/utils/show_snackbar.dart';
 import 'package:tiwee/core/utils/sleep_timer.dart';
 import 'package:tiwee/gen/assets.gen.dart';
 import 'package:tiwee/presentation/screens/home/parental_control_page.dart';
+import 'package:tiwee/presentation/screens/home/playlists_page.dart';
 import 'package:tiwee/presentation/screens/home/saved_channels_page.dart';
 import 'package:tiwee/presentation/widgets/clock_label.dart';
 import 'package:tiwee/presentation/widgets/main_appbar.dart';
@@ -36,6 +37,7 @@ class Setting extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final savedCount = ref.watch(favouritesProvider).length;
+    final playlistCount = ref.watch(visiblePlaylistsProvider).length;
     final adultAllowed = ref.watch(
       parentalSettingsProvider.select((it) => it.allowAdultChannels),
     );
@@ -61,6 +63,16 @@ class Setting extends ConsumerWidget {
           MaterialPageRoute<void>(
             builder: (context) => const SavedChannelsPage(),
           ),
+        ),
+      ),
+      _IconTile(
+        key: const Key('settings-playlists-tile'),
+        label: 'Playlists',
+        asset: Assets.icons.entertainment,
+        badge: playlistCount == 0 ? null : '$playlistCount',
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute<void>(builder: (context) => const PlaylistsPage()),
         ),
       ),
       const _ThemeTile(),
@@ -292,6 +304,7 @@ class _IconTile extends StatelessWidget {
     required this.asset,
     required this.onTap,
     this.badge,
+    super.key,
   });
 
   final String label;

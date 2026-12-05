@@ -14,7 +14,9 @@ import 'package:tiwee/domain/entities/playlist_entity.dart';
 import 'package:tiwee/domain/repositories/i_channel_repository.dart';
 import 'package:tiwee/domain/repositories/i_playlist_repository.dart';
 import 'package:tiwee/presentation/screens/home/menu.dart';
+import 'package:tiwee/presentation/screens/home/playlist_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/playlists_page.dart';
+import 'package:tiwee/presentation/screens/home/setting.dart';
 import 'package:tiwee/presentation/widgets/error_view.dart';
 
 import 'helpers.dart';
@@ -1313,12 +1315,61 @@ void main() {
     );
   });
 
-  group('Menu My playlists card', () {
+  group('Menu playlist cards', () {
+    Future<ProviderContainer> pumpMenu(
+      WidgetTester tester,
+      FakePlaylistRepository repo, {
+      Size size = const Size(402, 874),
+      IChannelRepository? channels,
+    }) async {
+      setViewSize(tester, size);
+      final prefs = await mockPreferences();
+      final container = ProviderContainer(
+        retry: (_, __) => null,
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          channelRepositoryProvider.overrideWithValue(
+            channels ?? _MenuChannelRepository(),
+          ),
+          categoryRepositoryProvider.overrideWithValue(
+            _MenuCategoryRepository(),
+          ),
+          playlistRepositoryProvider.overrideWithValue(repo),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: Menu()),
+        ),
+      );
+      return container;
+    }
+
     testWidgets(
-      'shows summed visible channelCount, excludes adult playlists when off, and does not load entries',
+      'shows no permanent My playlists card and no playlist cards when none are added',
       (tester) async {
-        setViewSize(tester, const Size(402, 874));
-        final playlistRepo = FakePlaylistRepository(
+        await pumpMenu(tester, FakePlaylistRepository());
+        await tester.pumpAndSettle();
+
+        expect(find.text('My playlists'), findsNothing);
+        expect(find.text('Tv'), findsOneWidget);
+        expect(
+          find.byWidgetPredicate(
+            (w) =>
+                w.key is ValueKey<String> &&
+                (w.key! as ValueKey<String>).value.startsWith('menu-playlist-'),
+          ),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'shows one card per visible playlist, hides adult ones until allowed, and opens the playlist',
+      (tester) async {
+        final repo = FakePlaylistRepository(
           initialPlaylists: [
             _samplePlaylist(name: 'One', channelCount: 3),
             _samplePlaylist(id: 'p2', name: 'Two', channelCount: 7),
@@ -1329,141 +1380,57 @@ void main() {
               channelCount: 99,
             ),
           ],
-        )..failingEntryIds.addAll(['p1', 'p2', 'adult']);
-
-        final prefs = await mockPreferences();
-        final container = ProviderContainer(
-          overrides: [
-            sharedPreferencesProvider.overrideWithValue(prefs),
-            channelRepositoryProvider.overrideWithValue(
-              _MenuChannelRepository(),
-            ),
-            categoryRepositoryProvider.overrideWithValue(
-              _MenuCategoryRepository(),
-            ),
-            playlistRepositoryProvider.overrideWithValue(playlistRepo),
-          ],
         );
-        addTearDown(container.dispose);
-
-        await tester.pumpWidget(
-          UncontrolledProviderScope(
-            container: container,
-            child: const MaterialApp(home: Menu()),
-          ),
-        );
+        final container = await pumpMenu(tester, repo);
         await tester.pumpAndSettle();
 
-        expect(find.text('My playlists'), findsOneWidget);
-        expect(find.text('10 Channels'), findsOneWidget);
-        expect(playlistRepo.entriesCalls, isEmpty);
+        Finder card(String id) => find.byKey(ValueKey('menu-playlist-$id'));
+        expect(find.text('My playlists'), findsNothing);
+        expect(card('p1'), findsOneWidget);
+        expect(card('p2'), findsOneWidget);
+        expect(card('adult'), findsNothing);
+        expect(
+          find.descendant(of: card('p1'), matching: find.text('One')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: card('p1'), matching: find.text('3 Channels')),
+          findsOneWidget,
+        );
+        expect(repo.entriesCalls, isEmpty);
 
         container
             .read(parentalSettingsProvider.notifier)
             .setAllowAdultChannels(allow: true);
         await tester.pumpAndSettle();
+        expect(card('adult'), findsOneWidget);
+        expect(repo.entriesCalls, isEmpty);
 
-        expect(find.text('109 Channels'), findsOneWidget);
-        expect(playlistRepo.entriesCalls, isEmpty);
-
-        await tester.tap(find.text('My playlists'));
+        await tester.tap(card('p1'));
         await tester.pumpAndSettle();
-
-        expect(find.byType(PlaylistsPage), findsOneWidget);
+        expect(find.byType(PlaylistChannelsPage), findsOneWidget);
       },
     );
 
-    testWidgets(
-      'shows My playlists card and opens PlaylistsPage while catalog is loading',
-      (tester) async {
-        setViewSize(tester, const Size(402, 874));
-        final playlistRepo = FakePlaylistRepository(
-          initialPlaylists: [
-            _samplePlaylist(name: 'One', channelCount: 4),
-          ],
-        )..failingEntryIds.add('p1');
+    testWidgets('playlist cards come right after Live Tv', (tester) async {
+      final repo = FakePlaylistRepository(
+        initialPlaylists: [_samplePlaylist(name: 'One', channelCount: 3)],
+      );
+      await pumpMenu(tester, repo);
+      await tester.pumpAndSettle();
 
-        final prefs = await mockPreferences();
-        final container = ProviderContainer(
-          overrides: [
-            sharedPreferencesProvider.overrideWithValue(prefs),
-            channelRepositoryProvider.overrideWithValue(
-              _PendingChannelRepository(),
-            ),
-            categoryRepositoryProvider.overrideWithValue(
-              _MenuCategoryRepository(),
-            ),
-            playlistRepositoryProvider.overrideWithValue(playlistRepo),
-          ],
-        );
-        addTearDown(container.dispose);
-
-        await tester.pumpWidget(
-          UncontrolledProviderScope(
-            container: container,
-            child: const MaterialApp(home: Menu()),
-          ),
-        );
-        await tester.pump(const Duration(milliseconds: 600));
-
-        expect(find.text('My playlists'), findsOneWidget);
-        expect(find.text('4 Channels'), findsOneWidget);
-        expect(playlistRepo.entriesCalls, isEmpty);
-        expect(tester.takeException(), isNull);
-
-        await tester.tap(find.text('My playlists'));
-        await tester.pumpAndSettle();
-
-        expect(find.byType(PlaylistsPage), findsOneWidget);
-      },
-    );
-
-    testWidgets(
-      'shows My playlists card alongside CatalogErrorView when catalog throws',
-      (tester) async {
-        setViewSize(tester, const Size(402, 874));
-        final playlistRepo = FakePlaylistRepository(
-          initialPlaylists: [
-            _samplePlaylist(name: 'One', channelCount: 6),
-          ],
-        )..failingEntryIds.add('p1');
-
-        final prefs = await mockPreferences();
-        final container = ProviderContainer(
-          retry: (_, __) => null,
-          overrides: [
-            sharedPreferencesProvider.overrideWithValue(prefs),
-            channelRepositoryProvider.overrideWithValue(
-              _FailingChannelRepository(),
-            ),
-            categoryRepositoryProvider.overrideWithValue(
-              _MenuCategoryRepository(),
-            ),
-            playlistRepositoryProvider.overrideWithValue(playlistRepo),
-          ],
-        );
-        addTearDown(container.dispose);
-
-        await tester.pumpWidget(
-          UncontrolledProviderScope(
-            container: container,
-            child: const MaterialApp(home: Menu()),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('My playlists'), findsOneWidget);
-        expect(find.text('6 Channels'), findsOneWidget);
-        expect(find.byType(CatalogErrorView), findsOneWidget);
-        expect(playlistRepo.entriesCalls, isEmpty);
-        expect(tester.takeException(), isNull);
-
-        await tester.tap(find.text('My playlists'));
-        await tester.pumpAndSettle();
-
-        expect(find.byType(PlaylistsPage), findsOneWidget);
-      },
-    );
+      final live = tester.getTopLeft(find.text('Tv'));
+      final mine = tester.getTopLeft(
+        find.descendant(
+          of: find.byKey(const ValueKey('menu-playlist-p1')),
+          matching: find.text('One'),
+        ),
+      );
+      final movies = tester.getTopLeft(find.text('Movies'));
+      // Portrait grid is row-major: Live Tv, One / Movies, ...
+      expect(mine.dx, greaterThan(live.dx));
+      expect(movies.dy, greaterThan(mine.dy));
+    });
 
     for (final entry in <String, Size>{
       'small portrait': const Size(320, 568),
@@ -1473,71 +1440,88 @@ void main() {
       testWidgets(
         'loading and error menu states lay out without overflow in ${entry.key}',
         (tester) async {
-          setViewSize(tester, entry.value);
-          final playlistRepo = FakePlaylistRepository(
-            initialPlaylists: [
-              _samplePlaylist(name: 'One', channelCount: 2),
-            ],
+          final repo = FakePlaylistRepository(
+            initialPlaylists: [_samplePlaylist(name: 'One', channelCount: 2)],
           );
-          final prefs = await mockPreferences();
 
-          // Loading state
-          final loadingContainer = ProviderContainer(
-            overrides: [
-              sharedPreferencesProvider.overrideWithValue(prefs),
-              channelRepositoryProvider.overrideWithValue(
-                _PendingChannelRepository(),
-              ),
-              categoryRepositoryProvider.overrideWithValue(
-                _MenuCategoryRepository(),
-              ),
-              playlistRepositoryProvider.overrideWithValue(playlistRepo),
-            ],
-          );
-          addTearDown(loadingContainer.dispose);
-
-          await tester.pumpWidget(
-            UncontrolledProviderScope(
-              container: loadingContainer,
-              child: const MaterialApp(home: Menu()),
-            ),
+          await pumpMenu(
+            tester,
+            repo,
+            size: entry.value,
+            channels: _PendingChannelRepository(),
           );
           await tester.pump(const Duration(milliseconds: 600));
-
-          expect(find.text('My playlists'), findsOneWidget);
           expect(tester.takeException(), isNull);
 
-          // Error state
-          final errorContainer = ProviderContainer(
-            retry: (_, __) => null,
-            overrides: [
-              sharedPreferencesProvider.overrideWithValue(prefs),
-              channelRepositoryProvider.overrideWithValue(
-                _FailingChannelRepository(),
-              ),
-              categoryRepositoryProvider.overrideWithValue(
-                _MenuCategoryRepository(),
-              ),
-              playlistRepositoryProvider.overrideWithValue(playlistRepo),
-            ],
-          );
-          addTearDown(errorContainer.dispose);
-
-          await tester.pumpWidget(
-            UncontrolledProviderScope(
-              container: errorContainer,
-              child: const MaterialApp(home: Menu()),
-            ),
+          await pumpMenu(
+            tester,
+            repo,
+            size: entry.value,
+            channels: _FailingChannelRepository(),
           );
           await tester.pumpAndSettle();
-
-          expect(find.text('My playlists'), findsOneWidget);
           expect(find.byType(CatalogErrorView), findsOneWidget);
           expect(tester.takeException(), isNull);
         },
       );
     }
   });
+
+  group('Settings Playlists tile', () {
+    testWidgets('shows the visible playlist count and opens PlaylistsPage',
+        (tester) async {
+      final repo = FakePlaylistRepository(
+        initialPlaylists: [
+          _samplePlaylist(name: 'One'),
+          _samplePlaylist(id: 'p2', name: 'Two'),
+          _samplePlaylist(id: 'adult', name: 'Adult', isAdult: true),
+        ],
+      );
+      await pumpApp(
+        tester,
+        const Setting(),
+        playlistRepository: repo,
+        surfaceSize: const Size(402, 874),
+        wrapInScaffold: false,
+      );
+      await tester.pumpAndSettle();
+
+      final tile = find.byKey(const Key('settings-playlists-tile'));
+      expect(tile, findsOneWidget);
+      expect(
+        find.descendant(of: tile, matching: find.text('Playlists')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: tile, matching: find.text('2')),
+        findsOneWidget,
+      );
+
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      expect(find.byType(PlaylistsPage), findsOneWidget);
+    });
+
+    testWidgets('has no count badge when there are no playlists',
+        (tester) async {
+      await pumpApp(
+        tester,
+        const Setting(),
+        playlistRepository: FakePlaylistRepository(),
+        surfaceSize: const Size(402, 874),
+        wrapInScaffold: false,
+      );
+      await tester.pumpAndSettle();
+
+      final tile = find.byKey(const Key('settings-playlists-tile'));
+      expect(tile, findsOneWidget);
+      expect(
+        find.descendant(of: tile, matching: find.text('0')),
+        findsNothing,
+      );
+    });
+  });
+
   group('pasted login binding per field', () {
     Future<FakePlaylistRepository> openAddDialog(WidgetTester tester) async {
       final repo = FakePlaylistRepository();
