@@ -37,6 +37,7 @@ Future<void> pumpApp(
   Widget child, {
   Size? surfaceSize,
   SharedPreferences? preferences,
+  IPlaylistRepository? playlistRepository,
   bool wrapInScaffold = true,
 }) async {
   final prefs = preferences ?? await mockPreferences();
@@ -47,7 +48,11 @@ Future<void> pumpApp(
 
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        if (playlistRepository != null)
+          playlistRepositoryProvider.overrideWithValue(playlistRepository),
+      ],
       child: MaterialApp(
         home: wrapInScaffold ? Scaffold(body: child) : child,
       ),
@@ -87,7 +92,7 @@ class FakePlaylistDataSource extends PlaylistRemoteDataSource {
 
 /// A container with preferences wired up, for testing providers directly.
 ///
-/// Pass [channelRepository] to fake the catalog as well.
+/// Pass [channelRepository] or [playlistRepository] to fake those layers.
 Future<ProviderContainer> testContainer({
   Map<String, Object> values = const {},
   IChannelRepository? channelRepository,
@@ -100,6 +105,8 @@ Future<ProviderContainer> testContainer({
       sharedPreferencesProvider.overrideWithValue(prefs),
       if (channelRepository != null)
         channelRepositoryProvider.overrideWithValue(channelRepository),
+      if (playlistRepository != null)
+        playlistRepositoryProvider.overrideWithValue(playlistRepository),
     ],
   );
   addTearDown(container.dispose);

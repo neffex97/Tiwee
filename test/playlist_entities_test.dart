@@ -132,6 +132,50 @@ void main() {
     });
   });
 
+  group('channel id stability', () {
+    test('rows differing in group keep their ids when reordered', () {
+      const inNews = PlaylistEntry(
+        name: 'Dup TV',
+        url: 'http://h/dup.m3u8',
+        kind: MediaKind.live,
+        group: 'News',
+      );
+      const inSports = PlaylistEntry(
+        name: 'Dup TV',
+        url: 'http://h/dup.m3u8',
+        kind: MediaKind.live,
+        group: 'Sports',
+      );
+
+      // Each is the first of its own identity in either file order.
+      final newsId = entryToChannel('p1', inNews).id;
+      final sportsId = entryToChannel('p1', inSports).id;
+      expect(newsId, isNot(sportsId));
+      expect(
+        playlistEntryIdentity(inNews),
+        isNot(playlistEntryIdentity(inSports)),
+      );
+    });
+
+    test('rows differing only in playback headers get different ids', () {
+      const plain = PlaylistEntry(
+        name: 'Dup TV',
+        url: 'http://h/dup.m3u8',
+        kind: MediaKind.live,
+      );
+      const withReferrer = PlaylistEntry(
+        name: 'Dup TV',
+        url: 'http://h/dup.m3u8',
+        kind: MediaKind.live,
+        referrer: 'http://r/',
+      );
+
+      final plainId = entryToChannel('p1', plain).id;
+      final referrerId = entryToChannel('p1', withReferrer).id;
+      expect(plainId, isNot(referrerId));
+    });
+  });
+
   group('playlist channel id helpers', () {
     test('identifies playlist channel ids and extracts playlistId', () {
       expect(isPlaylistChannelId('pl:p1:abc'), isTrue);

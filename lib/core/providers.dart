@@ -5,14 +5,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
 import 'package:tiwee/data/datasources/catalog_cache_store.dart';
 import 'package:tiwee/data/datasources/iptv_remote_data_source.dart';
+import 'package:tiwee/data/datasources/playlist_remote_data_source.dart';
 import 'package:tiwee/data/datasources/preferences_store.dart';
 import 'package:tiwee/data/datasources/update_checker.dart';
+import 'package:tiwee/data/playlist_channel_mapper.dart';
 import 'package:tiwee/data/repositories/channel_repository_impl.dart';
+import 'package:tiwee/data/repositories/playlist_repository_impl.dart';
 import 'package:tiwee/domain/entities/category_entity.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/domain/entities/country_entity.dart';
 import 'package:tiwee/domain/entities/parental_settings.dart';
+import 'package:tiwee/domain/entities/playlist_entity.dart';
 import 'package:tiwee/domain/repositories/i_channel_repository.dart';
+import 'package:tiwee/domain/repositories/i_playlist_repository.dart';
 
 // ============================================================================
 // Data Source Providers
@@ -49,6 +54,12 @@ final catalogCacheStoreProvider = Provider<CatalogCacheStore>((ref) {
   return CatalogCacheStore();
 });
 
+/// Provides the remote data source for user-added playlists.
+final playlistRemoteDataSourceProvider =
+    Provider<PlaylistRemoteDataSource>((ref) {
+  return PlaylistRemoteDataSource();
+});
+
 // ============================================================================
 // Repository Providers
 // ============================================================================
@@ -73,6 +84,15 @@ final categoryRepositoryProvider = Provider<ICategoryRepository>((ref) {
 final countryRepositoryProvider = Provider<ICountryRepository>((ref) {
   return CountryRepository(
     remoteDataSource: ref.watch(iptvRemoteDataSourceProvider),
+    cacheStore: ref.watch(catalogCacheStoreProvider),
+  );
+});
+
+/// Provides the user playlists repository.
+final playlistRepositoryProvider = Provider<IPlaylistRepository>((ref) {
+  return PlaylistRepository(
+    remote: ref.watch(playlistRemoteDataSourceProvider),
+    preferences: ref.watch(preferencesStoreProvider),
     cacheStore: ref.watch(catalogCacheStoreProvider),
   );
 });
@@ -163,7 +183,8 @@ class ChannelsByCountryNotifier
 
     for (final channel in channels) {
       if (channel.country.isNotEmpty) {
-        countryMap.putIfAbsent(channel.country.toUpperCase(), () => [])
+        countryMap
+            .putIfAbsent(channel.country.toUpperCase(), () => [])
             .add(channel);
       }
     }
@@ -230,6 +251,15 @@ class FavouritesNotifier extends Notifier<Set<String>> {
     return added;
   }
 
+  /// Removes every id matching [test] and persists the change.
+  void removeWhere(bool Function(String id) test) {
+    final updated = Set<String>.of(state)..removeWhere(test);
+    if (updated.length == state.length) return;
+
+    state = updated;
+    ref.read(preferencesStoreProvider).saveFavouriteIds(updated).ignore();
+  }
+
   void clear() {
     state = {};
     ref.read(preferencesStoreProvider).saveFavouriteIds(const []).ignore();
@@ -245,25 +275,212 @@ final isFavouriteProvider = Provider.autoDispose.family<bool, String>(
       ref.watch(favouritesProvider.select((ids) => ids.contains(channelId))),
 );
 
-/// The saved channels, resolved against the loaded catalog.
+/// The saved channels, resolved against the catalog and cached playlists.
 ///
-/// Ids that no longer exist upstream are skipped rather than shown as blanks.
+/// Ids that no longer exist upstream, or belong to hidden/failed playlists,
+/// are skipped rather than shown as blanks.
 final favouriteChannelsProvider =
-    Provider<AsyncValue<List<ChannelEntity>>>((ref) {
+    Provider.autoDispose<AsyncValue<List<ChannelEntity>>>((ref) {
   final ids = ref.watch(favouritesProvider);
 
   // With nothing saved there is nothing to resolve, so don't make the empty
   // state wait on (or fail with) a catalog load.
-  if (ids.isEmpty) return const AsyncData([]);
+  if (ids.isEmpty) return const AsyncData(<ChannelEntity>[]);
 
-  return ref.watch(channelsProvider).whenData((channels) {
-    final byId = {for (final channel in channels) channel.id: channel};
-    return [
-      for (final id in ids)
-        if (byId[id] != null) byId[id]!,
-    ];
-  });
+  final visiblePlaylistIds =
+      ref.watch(visiblePlaylistsProvider).map((p) => p.id).toSet();
+
+  final playlistIds = <String>{};
+  var hasCatalogIds = false;
+  for (final id in ids) {
+    final playlistId = playlistIdOfChannel(id);
+    if (playlistId != null) {
+      if (visiblePlaylistIds.contains(playlistId)) {
+        playlistIds.add(playlistId);
+      }
+    } else {
+      hasCatalogIds = true;
+    }
+  }
+
+  final catalogAsync = hasCatalogIds ? ref.watch(channelsProvider) : null;
+  final playlistAsyncs = <String, AsyncValue<List<ChannelEntity>>>{
+    for (final playlistId in playlistIds)
+      playlistId: ref.watch(cachedPlaylistChannelsProvider(playlistId)),
+  };
+
+  if (catalogAsync != null && catalogAsync.hasError) {
+    return AsyncError<List<ChannelEntity>>(
+      catalogAsync.error!,
+      catalogAsync.stackTrace ?? StackTrace.current,
+    );
+  }
+
+  final catalogLoading = catalogAsync != null && !catalogAsync.hasValue;
+  final anyPlaylistLoading = playlistAsyncs.values.any(
+    (async) => !async.hasValue && !async.hasError,
+  );
+  if (catalogLoading || anyPlaylistLoading) {
+    return const AsyncLoading<List<ChannelEntity>>();
+  }
+
+  final catalogById = catalogAsync?.value == null
+      ? const <String, ChannelEntity>{}
+      : {for (final channel in catalogAsync!.value!) channel.id: channel};
+
+  final playlistById = <String, Map<String, ChannelEntity>>{
+    for (final entry in playlistAsyncs.entries)
+      entry.key: entry.value.hasValue
+          ? {for (final channel in entry.value.value!) channel.id: channel}
+          : const <String, ChannelEntity>{},
+  };
+
+  final resolved = <ChannelEntity>[];
+  for (final id in ids) {
+    final playlistId = playlistIdOfChannel(id);
+    final channel = playlistId == null
+        ? catalogById[id]
+        : (playlistById[playlistId] ?? const <String, ChannelEntity>{})[id];
+    if (channel != null) {
+      resolved.add(channel);
+    }
+  }
+
+  return AsyncData<List<ChannelEntity>>(resolved);
 });
+
+// ============================================================================
+// Custom Playlists
+// ============================================================================
+
+/// Manages user-added M3U playlists and synchronises related state.
+class PlaylistsNotifier extends Notifier<List<Playlist>> {
+  @override
+  List<Playlist> build() {
+    return ref.watch(playlistRepositoryProvider).playlists();
+  }
+
+  Future<Playlist> add({
+    required String name,
+    required String url,
+    bool isAdult = false,
+  }) async {
+    final repository = ref.read(playlistRepositoryProvider);
+    final playlist =
+        await repository.add(name: name, url: url, isAdult: isAdult);
+    state = repository.playlists();
+    return playlist;
+  }
+
+  Future<void> rename(String id, String name) async {
+    final repository = ref.read(playlistRepositoryProvider);
+    await repository.rename(id, name);
+    state = repository.playlists();
+  }
+
+  Future<void> remove(String id) async {
+    final repository = ref.read(playlistRepositoryProvider);
+    await repository.remove(id);
+    state = repository.playlists();
+    ref.read(favouritesProvider.notifier).removeWhere(
+          (channelId) => playlistIdOfChannel(channelId) == id,
+        );
+    // Use container.invalidate because playlistChannelsProvider watches
+    // visiblePlaylistsProvider (downstream of playlistsProvider), so
+    // ref.invalidate would trigger Riverpod 3's dependency-cycle guard.
+    ref.container
+      ..invalidate(playlistChannelsProvider(id))
+      ..invalidate(cachedPlaylistChannelsProvider(id));
+  }
+
+  Future<void> refresh(String id) async {
+    final repository = ref.read(playlistRepositoryProvider);
+    await repository.refresh(id);
+    state = repository.playlists();
+    ref.container
+      ..invalidate(playlistChannelsProvider(id))
+      ..invalidate(cachedPlaylistChannelsProvider(id));
+  }
+}
+
+final playlistsProvider =
+    NotifierProvider<PlaylistsNotifier, List<Playlist>>(PlaylistsNotifier.new);
+
+/// Saved playlists filtered by the parental adult-content switch.
+final visiblePlaylistsProvider = Provider<List<Playlist>>((ref) {
+  final playlists = ref.watch(playlistsProvider);
+  final allowAdult = ref.watch(
+    parentalSettingsProvider.select((it) => it.allowAdultChannels),
+  );
+  if (allowAdult) return playlists;
+  return playlists.where((playlist) => !playlist.isAdult).toList();
+});
+
+/// Whether [playlistId] exists and is currently visible under parental rules.
+final playlistVisibleProvider = Provider.autoDispose.family<bool, String>(
+  (ref, playlistId) => ref.watch(
+    visiblePlaylistsProvider.select(
+      (list) => list.any((playlist) => playlist.id == playlistId),
+    ),
+  ),
+);
+
+Future<List<ChannelEntity>> _loadPlaylistChannels(
+  Ref ref,
+  String playlistId, {
+  required bool allowDownload,
+}) async {
+  final visible = ref.watch(
+    visiblePlaylistsProvider.select(
+      (list) => list.any((playlist) => playlist.id == playlistId),
+    ),
+  );
+  if (!visible) return const <ChannelEntity>[];
+
+  final repository = ref.watch(playlistRepositoryProvider);
+  final List<PlaylistEntry> entries;
+  if (allowDownload) {
+    entries = await repository.entries(playlistId);
+  } else {
+    try {
+      entries = await repository.entries(playlistId, allowDownload: false);
+    } catch (_) {
+      return const <ChannelEntity>[];
+    }
+  }
+
+  final counts = <String, int>{};
+  final channels = <ChannelEntity>[];
+  for (final entry in entries) {
+    if (entry.kind != MediaKind.live) continue;
+    final key = playlistEntryIdentity(entry);
+    final occurrence = counts[key] ?? 0;
+    counts[key] = occurrence + 1;
+    channels.add(entryToChannel(playlistId, entry, occurrence: occurrence));
+  }
+  return channels;
+}
+
+/// Live channels of a single playlist, reacting to parental visibility.
+final playlistChannelsProvider =
+    FutureProvider.autoDispose.family<List<ChannelEntity>, String>(
+  (ref, playlistId) {
+    return _loadPlaylistChannels(ref, playlistId, allowDownload: true);
+  },
+  // Playlist errors are surfaced to the UI immediately for manual retry rather
+  // than hammering a potentially credentialed/broken URL with Riverpod's
+  // default 10-attempt backoff.
+  retry: (_, __) => null,
+);
+
+/// Cache-only live channels of a playlist, used exclusively by favourites.
+final cachedPlaylistChannelsProvider =
+    FutureProvider.autoDispose.family<List<ChannelEntity>, String>(
+  (ref, playlistId) {
+    return _loadPlaylistChannels(ref, playlistId, allowDownload: false);
+  },
+  retry: (_, __) => null,
+);
 
 // ============================================================================
 // Appearance

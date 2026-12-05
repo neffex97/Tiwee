@@ -18,7 +18,7 @@ ChannelEntity entryToChannel(
   PlaylistEntry entry, {
   int occurrence = 0,
 }) {
-  final hash = _fnv1a64('${entry.url}\u0000${entry.name}\u0000$occurrence');
+  final hash = _fnv1a64('${playlistEntryIdentity(entry)}\u0000$occurrence');
   final group = entry.group;
   final categories = group != null && group.isNotEmpty
       ? <String>[group]
@@ -42,6 +42,18 @@ ChannelEntity entryToChannel(
     ],
   );
 }
+
+/// What makes two playlist rows the same channel: URL, name, group and the
+/// playback headers. Used both for channel ids and for numbering exact
+/// duplicates, so a favourite keeps resolving to the same row when a provider
+/// reorders rows that differ in any of these.
+String playlistEntryIdentity(PlaylistEntry entry) => [
+      entry.url,
+      entry.name,
+      entry.group ?? '',
+      entry.userAgent ?? '',
+      entry.referrer ?? '',
+    ].join('\u0000');
 
 /// Whether [id] identifies a channel imported from a user playlist.
 bool isPlaylistChannelId(String id) => playlistIdOfChannel(id) != null;
