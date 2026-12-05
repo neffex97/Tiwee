@@ -84,6 +84,27 @@ class CatalogCacheStore {
     }
   }
 
+  /// Writes [contents] to [name] atomically via a temporary file and returns
+  /// whether the file was saved.
+  Future<bool> tryWrite(String name, String contents) async {
+    final directory = await _resolveDirectory();
+    if (directory == null) return false;
+
+    final targetPath = '${directory.path}/$name';
+    final tmpFile = File('$targetPath.tmp');
+    try {
+      await tmpFile.writeAsString(contents, flush: true);
+      await tmpFile.rename(targetPath);
+      return true;
+    } catch (error) {
+      debugPrint('Tiwee: failed to write cache $name ($error)');
+      try {
+        if (tmpFile.existsSync()) await tmpFile.delete();
+      } catch (_) {}
+      return false;
+    }
+  }
+
   /// Deletes [name] if present, so the next load must hit the network.
   Future<void> delete(String name) async {
     final directory = await _resolveDirectory();

@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tiwee/core/providers.dart';
+import 'package:tiwee/data/datasources/playlist_remote_data_source.dart';
 import 'package:tiwee/domain/repositories/i_channel_repository.dart';
+import 'package:tiwee/domain/repositories/i_playlist_repository.dart';
 
 /// In-memory preferences for tests.
 Future<SharedPreferences> mockPreferences([
@@ -54,12 +56,42 @@ Future<void> pumpApp(
   await tester.pump(const Duration(milliseconds: 400));
 }
 
+/// Controllable remote data source for playlist repository and provider tests.
+class FakePlaylistDataSource extends PlaylistRemoteDataSource {
+  FakePlaylistDataSource({
+    this.body = '',
+    Map<String, String>? responses,
+    this.error,
+  }) : responses = responses ?? <String, String>{};
+
+  String body;
+  final Map<String, String> responses;
+  Exception? error;
+  int calls = 0;
+
+  /// Optional handler for deterministic async control in concurrency tests.
+  Future<String> Function(String url)? onFetch;
+
+  @override
+  Future<String> fetch(String url) async {
+    calls++;
+    final handler = onFetch;
+    if (handler != null) {
+      return handler(url);
+    }
+    final failure = error;
+    if (failure != null) throw failure;
+    return responses[url] ?? body;
+  }
+}
+
 /// A container with preferences wired up, for testing providers directly.
 ///
 /// Pass [channelRepository] to fake the catalog as well.
 Future<ProviderContainer> testContainer({
   Map<String, Object> values = const {},
   IChannelRepository? channelRepository,
+  IPlaylistRepository? playlistRepository,
 }) async {
   final prefs = await mockPreferences(values);
 
