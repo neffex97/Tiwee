@@ -65,7 +65,8 @@ class SortedByCountryPage extends ConsumerWidget {
     );
 
     // Short (landscape) windows have no room for a fixed Fav/All row under the
-    // channels: it scrolls with the page there and stays pinned otherwise.
+    // channels: there it sticks to the top of the window while the channels
+    // scroll beneath it, and everywhere else it stays at the bottom.
     final isShort = MediaQuery.sizeOf(context).height < _kShortWindowMaxHeight;
     final favAllRow = _FavAllRow(
       allChannelsCount: allChannelsCount,
@@ -97,7 +98,7 @@ class SortedByCountryPage extends ConsumerWidget {
                     else
                       _CountryBrowser(
                         entries: entries,
-                        scrollingFooter: isShort ? favAllRow : null,
+                        pinnedHeader: isShort ? favAllRow : null,
                       ),
                   ],
                 ),
@@ -140,9 +141,48 @@ class SortedByCountryPage extends ConsumerWidget {
   }
 }
 
-/// Window height below which the Live TV header and Fav/All row scroll with
-/// the channels (same threshold the shell uses for its short-window rules).
+/// Window height below which the Live TV header scrolls away with the channels
+/// and the Fav/All row moves to the top (same threshold the shell uses for its
+/// short-window rules).
 const double _kShortWindowMaxHeight = 480;
+
+/// 50px [FavAllCard] plus the 8px padding above and below it in [_FavAllRow].
+const double _kFavAllRowExtent = 66;
+
+/// Fixed-height pinned sliver header with an opaque background, so channels
+/// scrolling underneath do not show through.
+class _PinnedRowDelegate extends SliverPersistentHeaderDelegate {
+  const _PinnedRowDelegate({
+    required this.extent,
+    required this.background,
+    required this.child,
+  });
+
+  final double extent;
+  final Color background;
+  final Widget child;
+
+  @override
+  double get minExtent => extent;
+
+  @override
+  double get maxExtent => extent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return ColoredBox(color: background, child: child);
+  }
+
+  @override
+  bool shouldRebuild(_PinnedRowDelegate oldDelegate) =>
+      extent != oldDelegate.extent ||
+      background != oldDelegate.background ||
+      child != oldDelegate.child;
+}
 
 class _LiveTvTitle extends StatelessWidget {
   const _LiveTvTitle();
@@ -239,13 +279,14 @@ class _FavAllRow extends StatelessWidget {
 /// nothing and turns what used to be half a screen of empty space into the
 /// actual content — pick a flag, see what is on, tap to watch.
 class _CountryBrowser extends ConsumerStatefulWidget {
-  const _CountryBrowser({required this.entries, this.scrollingFooter});
+  const _CountryBrowser({required this.entries, this.pinnedHeader});
 
   final List<_CountryEntry> entries;
 
-  /// Shown between the picker and the channels (and scrolls with them) when
-  /// there is no room to pin it below the list.
-  final Widget? scrollingFooter;
+  /// Sticks to the top of the window while the channels scroll underneath it,
+  /// used on short windows where there is no room for a fixed row below the
+  /// list.
+  final Widget? pinnedHeader;
 
   @override
   ConsumerState<_CountryBrowser> createState() => _CountryBrowserState();
@@ -347,8 +388,15 @@ class _CountryBrowserState extends ConsumerState<_CountryBrowser> {
     return SliverMainAxisGroup(
       slivers: [
         SliverToBoxAdapter(child: header),
-        if (widget.scrollingFooter != null)
-          SliverToBoxAdapter(child: widget.scrollingFooter),
+        if (widget.pinnedHeader != null)
+          SliverPersistentHeader(
+            pinned: true,
+            delegate: _PinnedRowDelegate(
+              extent: _kFavAllRowExtent,
+              background: Theme.of(context).scaffoldBackgroundColor,
+              child: widget.pinnedHeader!,
+            ),
+          ),
         SliverChannelGrid(
           key: ValueKey(selected.code),
           channels: selected.channels,

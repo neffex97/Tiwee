@@ -1639,15 +1639,33 @@ void main() {
     );
 
     testWidgets(
-      'short windows scroll the Fav/All row with the page, tall windows keep it fixed',
+      'short windows pin the Fav/All row to the top while scrolling, tall windows keep it at the bottom',
       (tester) async {
         await pumpLiveTv(tester, _landscape);
+        final fav = find.byType(FavAllCard).first;
         expect(
-          find.ancestor(
-            of: find.byType(FavAllCard).first,
-            matching: find.byType(CustomScrollView),
-          ),
+          find.ancestor(of: fav, matching: find.byType(CustomScrollView)),
           findsOneWidget,
+        );
+
+        // Scroll far past the picker: the row stays stuck at the top of the
+        // window (just under the 10px page padding) and stays tappable.
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
+        await tester.pumpAndSettle();
+        expect(fav, findsOneWidget);
+        final stuck = tester.getRect(fav);
+        expect(stuck.top, inInclusiveRange(0, 30));
+        expect(find.byType(TvCard), findsWidgets);
+
+        // A short pull down floats the app bar back in above the pinned row,
+        // not on top of it.
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, 60));
+        await tester.pumpAndSettle();
+        final title = find.text('Tiwee');
+        expect(title, findsOneWidget);
+        expect(
+          tester.getRect(fav).top,
+          greaterThanOrEqualTo(tester.getRect(title).bottom),
         );
 
         await pumpLiveTv(tester, _portrait);
