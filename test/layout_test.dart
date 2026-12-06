@@ -15,6 +15,7 @@ import 'package:tiwee/domain/entities/country_entity.dart';
 import 'package:tiwee/domain/entities/playlist_entity.dart';
 import 'package:tiwee/domain/repositories/i_channel_repository.dart';
 import 'package:tiwee/gen/assets.gen.dart';
+import 'package:tiwee/presentation/screens/home/country_channels.dart';
 import 'package:tiwee/presentation/screens/home/home_page.dart';
 import 'package:tiwee/presentation/screens/home/menu.dart';
 import 'package:tiwee/presentation/screens/home/parental_control_page.dart';
@@ -1541,7 +1542,143 @@ void main() {
     );
   });
 
+  group('CountryChannels', () {
+    testWidgets(
+      'landscape header scrolls away with the channels and floats back on scroll up',
+      (tester) async {
+        setViewSize(tester, _landscape);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sharedPreferencesProvider.overrideWithValue(
+                await mockPreferences(),
+              ),
+              channelRepositoryProvider.overrideWithValue(
+                _FakeChannelRepository([
+                  for (var i = 0; i < 120; i++) _channel('Channel$i', 'US'),
+                ]),
+              ),
+              countryRepositoryProvider.overrideWithValue(
+                _FakeCountryRepository(),
+              ),
+            ],
+            child: const MaterialApp(
+              home: CountryChannels(
+                countryCode: 'US',
+                countryName: 'United States',
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(milliseconds: 400));
+
+        expect(find.text('United States'), findsOneWidget);
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
+        await tester.pumpAndSettle();
+        expect(find.text('United States'), findsNothing);
+
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, 60));
+        await tester.pumpAndSettle();
+        expect(find.text('United States'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
   group('SortedByCountryPage', () {
+    Future<void> pumpLiveTv(WidgetTester tester, Size size) async {
+      setViewSize(tester, size);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(
+              await mockPreferences(),
+            ),
+            channelRepositoryProvider.overrideWithValue(
+              _FakeChannelRepository([
+                for (var i = 0; i < 120; i++) _channel('Channel$i', 'US'),
+              ]),
+            ),
+            countryRepositoryProvider.overrideWithValue(
+              _FakeCountryRepository(),
+            ),
+          ],
+          child: const MaterialApp(
+            home: SortedByCountryPage(allChannelsCount: 120),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    testWidgets(
+      'in landscape the header scrolls away with the channels and floats back on scroll up',
+      (tester) async {
+        await pumpLiveTv(tester, _landscape);
+
+        final title = find.text('Tiwee');
+        expect(tester.getRect(title).top, greaterThanOrEqualTo(0));
+        expect(find.byType(SliverAppBar), findsOneWidget);
+
+        // Scroll the page content up: header, country picker and the Fav/All
+        // row all leave the screen so the channels get the whole window.
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
+        await tester.pumpAndSettle();
+        expect(title, findsNothing, reason: 'header scrolled out of the window');
+
+        // A short pull back down brings the floating app bar back without
+        // scrolling all the way to the top.
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, 60));
+        await tester.pumpAndSettle();
+        expect(title, findsOneWidget);
+        expect(tester.getRect(title).top, greaterThanOrEqualTo(0));
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'short windows scroll the Fav/All row with the page, tall windows keep it fixed',
+      (tester) async {
+        await pumpLiveTv(tester, _landscape);
+        expect(
+          find.ancestor(
+            of: find.byType(FavAllCard).first,
+            matching: find.byType(CustomScrollView),
+          ),
+          findsOneWidget,
+        );
+
+        await pumpLiveTv(tester, _portrait);
+        expect(
+          find.ancestor(
+            of: find.byType(FavAllCard).first,
+            matching: find.byType(CustomScrollView),
+          ),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('landscape gives the channels more room than before', (
+      tester,
+    ) async {
+      await pumpLiveTv(tester, _landscape);
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
+      await tester.pumpAndSettle();
+
+      // With the header gone channel tiles reach the top of the window; before
+      // this change ~250px of fixed chrome sat above them in landscape.
+      final reachesTop = tester
+          .widgetList<TvCard>(find.byType(TvCard))
+          .map((card) => tester.getRect(find.byWidget(card)))
+          .any((rect) => rect.top < 20 && rect.bottom > 20);
+      expect(reachesTop, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
     // The country name and channel count used to render inside a ~68pt
     // carousel slot, which clipped every name to "Uni…", wrapped the count
     // over three lines and overflowed the row.

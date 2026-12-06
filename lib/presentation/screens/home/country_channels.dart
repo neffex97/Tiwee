@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/gen/assets.gen.dart';
@@ -21,43 +22,58 @@ class CountryChannels extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final channelsAsync = ref.watch(channelsForCountryProvider(countryCode));
 
+    final title = Text(
+      countryName,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(color: Colors.white70),
+    );
+
+    // Empty, loading and error states have nothing to scroll, so they keep the
+    // plain fixed header; the channel list gets a floating one that scrolls
+    // away with it.
+    Widget withFixedHeader(Widget child) => Column(
+          children: [
+            MainAppbar(widget: title),
+            Expanded(child: child),
+          ],
+        );
+
     return SafeArea(
       child: Scaffold(
-        body: Column(
-          children: [
-            MainAppbar(
-              widget: Text(
-                countryName,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white70),
-              ),
-            ),
-            Expanded(
-              child: channelsAsync.when(
-                data: (channels) {
-                  if (channels.isEmpty) {
-                    return const Center(
-                      child: Text(
-                        'No channels found',
-                        style: TextStyle(color: Colors.white70),
-                      ),
-                    );
-                  }
-                  return RefreshIndicator(
-                    onRefresh: ref.read(catalogRefresherProvider).refreshQuietly,
-                    child: ChannelGrid(channels: channels),
-                  );
-                },
-                error: (error, stackTrace) => CatalogErrorView(error: error),
-                loading: () => Center(
-                  child: SizedBox(
-                    width: 50,
-                    child: Assets.animation.loading.lottie(width: 60),
+        body: channelsAsync.when(
+          data: (channels) {
+            if (channels.isEmpty) {
+              return withFixedHeader(
+                const Center(
+                  child: Text(
+                    'No channels found',
+                    style: TextStyle(color: Colors.white70),
                   ),
                 ),
+              );
+            }
+            return RefreshIndicator(
+              onRefresh: ref.read(catalogRefresherProvider).refreshQuietly,
+              child: CustomScrollView(
+                physics: const BouncingScrollPhysics(),
+                scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+                slivers: [
+                  MainSliverAppBar(widget: title),
+                  SliverChannelGrid(channels: channels),
+                ],
+              ),
+            );
+          },
+          error: (error, stackTrace) =>
+              withFixedHeader(CatalogErrorView(error: error)),
+          loading: () => withFixedHeader(
+            Center(
+              child: SizedBox(
+                width: 50,
+                child: Assets.animation.loading.lottie(width: 60),
               ),
             ),
-          ],
+          ),
         ),
       ),
     );

@@ -94,3 +94,33 @@ class MainAppbar extends StatelessWidget {
     );
   }
 }
+
+/// [MainAppbar] as a floating [SliverAppBar]: it scrolls away with the content
+/// and comes back on the first pull down, so short landscape windows give the
+/// channels the whole height instead of a fixed header.
+class MainSliverAppBar extends StatelessWidget {
+  const MainSliverAppBar({required this.widget, super.key});
+
+  final Widget widget;
+
+  /// 50px logo plus the 10px vertical padding of [MainAppbar].
+  static const double height = 70;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverAppBar(
+      primary: false,
+      floating: true,
+      snap: true,
+      automaticallyImplyLeading: false,
+      toolbarHeight: height,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      surfaceTintColor: Colors.transparent,
+      // Opaque so channels scrolling underneath do not show through the
+      // floating bar.
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      flexibleSpace: MainAppbar(widget: widget),
+    );
+  }
+}

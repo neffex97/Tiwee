@@ -1,5 +1,6 @@
 import 'package:carousel_slider/carousel_slider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:tiwee/core/providers.dart';
@@ -63,94 +64,45 @@ class SortedByCountryPage extends ConsumerWidget {
       countries.value ?? const [],
     );
 
+    // Short (landscape) windows have no room for a fixed Fav/All row under the
+    // channels: it scrolls with the page there and stays pinned otherwise.
+    final isShort = MediaQuery.sizeOf(context).height < _kShortWindowMaxHeight;
+    final favAllRow = _FavAllRow(
+      allChannelsCount: allChannelsCount,
+      favouritesCount: ref.watch(favouritesProvider).length,
+    );
+
     return SafeArea(
       child: Scaffold(
         body: Padding(
           padding: const EdgeInsets.only(top: 10, left: 10, right: 10),
           child: Column(
             children: [
-              MainAppbar(
-                widget: Row(
-                  children: [
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(9),
-                        color: Colors.red,
-                      ),
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(
-                          vertical: 1,
-                          horizontal: 7,
-                        ),
-                        child: Text(
-                          'Live',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
+              Expanded(
+                child: CustomScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+                  slivers: [
+                    const MainSliverAppBar(widget: _LiveTvTitle()),
+                    if (entries.isEmpty)
+                      const SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(
+                          child: Text(
+                            'No countries available',
+                            style: TextStyle(color: Colors.white70),
                           ),
                         ),
+                      )
+                    else
+                      _CountryBrowser(
+                        entries: entries,
+                        scrollingFooter: isShort ? favAllRow : null,
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    const Flexible(
-                      child: Text(
-                        'Tv',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 20, color: Colors.white),
-                      ),
-                    ),
                   ],
                 ),
               ),
-              if (entries.isEmpty)
-                const Expanded(
-                  child: Center(
-                    child: Text(
-                      'No countries available',
-                      style: TextStyle(color: Colors.white70),
-                    ),
-                  ),
-                )
-              else
-                Expanded(child: _CountryBrowser(entries: entries)),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8, top: 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: FavAllCard(
-                        text: 'Fav',
-                        icon: Icons.star,
-                        // Real count now; this used to advertise a hard-coded
-                        // 25 saved channels.
-                        count: ref.watch(favouritesProvider).length,
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (context) => const SavedChannelsPage(),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FavAllCard(
-                        text: 'All',
-                        icon: Icons.tv,
-                        count: allChannelsCount,
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (context) => const AllChannelsPage(),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              if (!isShort) favAllRow,
             ],
           ),
         ),
@@ -188,15 +140,112 @@ class SortedByCountryPage extends ConsumerWidget {
   }
 }
 
-/// Flag picker with the selected country's channels underneath.
+/// Window height below which the Live TV header and Fav/All row scroll with
+/// the channels (same threshold the shell uses for its short-window rules).
+const double _kShortWindowMaxHeight = 480;
+
+class _LiveTvTitle extends StatelessWidget {
+  const _LiveTvTitle();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(9),
+            color: Colors.red,
+          ),
+          child: const Padding(
+            padding: EdgeInsets.symmetric(vertical: 1, horizontal: 7),
+            child: Text(
+              'Live',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        const Flexible(
+          child: Text(
+            'Tv',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 20, color: Colors.white),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FavAllRow extends StatelessWidget {
+  const _FavAllRow({
+    required this.allChannelsCount,
+    required this.favouritesCount,
+  });
+
+  final int allChannelsCount;
+  final int favouritesCount;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8, top: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: FavAllCard(
+              text: 'Fav',
+              icon: Icons.star,
+              // Real count now; this used to advertise a hard-coded
+              // 25 saved channels.
+              count: favouritesCount,
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (context) => const SavedChannelsPage(),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: FavAllCard(
+              text: 'All',
+              icon: Icons.tv,
+              count: allChannelsCount,
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (context) => const AllChannelsPage(),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Flag picker with the selected country's channels underneath, as slivers so
+/// the whole thing scrolls under the floating app bar.
 ///
 /// The channels are already grouped in memory, so showing them here costs
 /// nothing and turns what used to be half a screen of empty space into the
 /// actual content — pick a flag, see what is on, tap to watch.
 class _CountryBrowser extends ConsumerStatefulWidget {
-  const _CountryBrowser({required this.entries});
+  const _CountryBrowser({required this.entries, this.scrollingFooter});
 
   final List<_CountryEntry> entries;
+
+  /// Shown between the picker and the channels (and scrolls with them) when
+  /// there is no room to pin it below the list.
+  final Widget? scrollingFooter;
 
   @override
   ConsumerState<_CountryBrowser> createState() => _CountryBrowserState();
@@ -213,7 +262,7 @@ class _CountryBrowserState extends ConsumerState<_CountryBrowser> {
         ref.watch(currentIndexProvider).clamp(0, widget.entries.length - 1);
     final selected = widget.entries[currentIndex];
 
-    return Column(
+    final header = Column(
       children: [
         // Name and count sit at full width. Rendering them inside a carousel
         // item gave them a ~68pt slot, which truncated every country to "Uni…"
@@ -292,13 +341,17 @@ class _CountryBrowserState extends ConsumerState<_CountryBrowser> {
             ),
           ],
         ),
-        Expanded(
-          child: ChannelGrid(
-            // A fresh scroll position per country, otherwise the grid keeps the
-            // offset from the previously selected one.
-            key: ValueKey(selected.code),
-            channels: selected.channels,
-          ),
+      ],
+    );
+
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(child: header),
+        if (widget.scrollingFooter != null)
+          SliverToBoxAdapter(child: widget.scrollingFooter),
+        SliverChannelGrid(
+          key: ValueKey(selected.code),
+          channels: selected.channels,
         ),
       ],
     );
