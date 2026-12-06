@@ -51,3 +51,6 @@ app.*.map.json
 **/ios/build/
 **/ios/Pods/
 **/ios/.symlinks/
+
+# FVM Version Cache
+.fvm/
