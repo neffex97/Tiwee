@@ -47,10 +47,34 @@ class _AppShellState extends ConsumerState<AppShell> {
       widget.scaffoldKey ?? _ownScaffoldKey;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _dismissDrawerIfReplaced();
+  }
+
+  @override
   void dispose() {
     _bodyFocusScopeNode.dispose();
     super.dispose();
   }
+
+  /// Dismisses a drawer that is still open when the window stops offering it.
+  ///
+  /// Runs before the build that drops `Scaffold.drawer` (the Scaffold still
+  /// has it, so [ScaffoldState.closeDrawer] acts). Otherwise Scaffold keeps
+  /// its open flag and shows the drawer again, open, once the window is back
+  /// in the phone layout.
+  void _dismissDrawerIfReplaced() {
+    if (!_showsSideChrome(MediaQuery.sizeOf(context))) return;
+    final scaffold = _scaffoldKey.currentState;
+    if (scaffold != null && scaffold.hasDrawer && scaffold.isDrawerOpen) {
+      scaffold.closeDrawer();
+    }
+  }
+
+  static bool _showsSideChrome(Size size) =>
+      windowClassForWidth(size.width) != WindowClass.compact ||
+      size.height < _kShortWindowMaxHeight;
 
   void _selectDestination(int index) {
     ref.read(appDestinationProvider.notifier).select(
@@ -139,7 +163,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     final size = MediaQuery.sizeOf(context);
     final windowClass = windowClassForWidth(size.width);
     final isShort = size.height < _kShortWindowMaxHeight;
-    final showRail = windowClass != WindowClass.compact || isShort;
+    final showRail = _showsSideChrome(size);
     final isExtended =
         showRail && !isShort && windowClass == WindowClass.expanded;
     final railLabelType = isShort || isExtended

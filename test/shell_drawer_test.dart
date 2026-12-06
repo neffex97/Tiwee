@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/core/utils/sleep_timer.dart';
 import 'package:tiwee/domain/entities/category_entity.dart';
@@ -16,6 +17,7 @@ import 'package:tiwee/presentation/screens/home/playlists_page.dart';
 import 'package:tiwee/presentation/screens/home/saved_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/setting.dart';
 import 'package:tiwee/presentation/shell/app_destination.dart';
+import 'package:tiwee/presentation/shell/app_shell.dart';
 import 'package:tiwee/presentation/widgets/main_appbar.dart';
 
 import 'helpers.dart';
@@ -99,12 +101,15 @@ Future<void> _pumpHome(
   Size size = _phone,
   DateTime Function()? now,
   TextScaler? textScaler,
+  SharedPreferences? preferences,
 }) async {
   setViewSize(tester, size);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        sharedPreferencesProvider.overrideWithValue(await mockPreferences()),
+        sharedPreferencesProvider.overrideWithValue(
+          preferences ?? await mockPreferences(),
+        ),
         channelRepositoryProvider.overrideWithValue(_ChannelRepository()),
         countryRepositoryProvider.overrideWithValue(_CountryRepository()),
         categoryRepositoryProvider.overrideWithValue(_CategoryRepository()),
@@ -126,6 +131,16 @@ Future<void> _pumpHome(
 
 ProviderContainer _container(WidgetTester tester) =>
     ProviderScope.containerOf(tester.element(find.byType(HomePage)));
+
+/// The shell's own Scaffold (the one that owns the drawer).
+ScaffoldState _shellScaffold(WidgetTester tester) => tester.state(
+      find
+          .descendant(
+            of: find.byType(AppShell),
+            matching: find.byType(Scaffold),
+          )
+          .first,
+    );
 
 AppDestination _destination(WidgetTester tester) =>
     _container(tester).read(appDestinationProvider);
@@ -317,6 +332,62 @@ void main() {
     );
 
     testWidgets(
+      'closing the drawer with Back keeps an unrelated snackbar',
+      (tester) async {
+        final platformCalls = recordPlatformCalls(tester);
+        await _pumpHome(tester);
+        platformCalls.clear();
+
+        ScaffoldMessenger.of(tester.element(find.byType(HomePage)))
+            .showSnackBar(const SnackBar(content: Text('Playlist added')));
+        await tester.pumpAndSettle();
+        expect(find.text('Playlist added'), findsOneWidget);
+
+        await _openDrawer(tester);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(_drawer), findsNothing);
+        expect(find.text('Playlist added'), findsOneWidget);
+        expect(find.text(_exitHint), findsNothing);
+        expect(_exitCalls(platformCalls), isEmpty);
+      },
+    );
+
+    testWidgets(
+      'closing the drawer with Back after the exit hint expired keeps an unrelated snackbar',
+      (tester) async {
+        final platformCalls = recordPlatformCalls(tester);
+        var currentTime = DateTime.utc(2026, 12, 6, 12);
+        await _pumpHome(tester, now: () => currentTime);
+        platformCalls.clear();
+
+        // Arm the exit hint, then let it run out (the snackbar's own timer
+        // starts once it has animated in).
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        expect(find.text(_exitHint), findsOneWidget);
+        currentTime = currentTime.add(const Duration(seconds: 3));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpAndSettle();
+        expect(find.text(_exitHint), findsNothing);
+
+        ScaffoldMessenger.of(tester.element(find.byType(HomePage)))
+            .showSnackBar(const SnackBar(content: Text('Playlist added')));
+        await tester.pumpAndSettle();
+
+        await _openDrawer(tester);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(_drawer), findsNothing);
+        expect(find.text('Playlist added'), findsOneWidget);
+        expect(_exitCalls(platformCalls), isEmpty);
+      },
+    );
+
+    testWidgets(
       'resizing to 1280x720 with the drawer open keeps the destination',
       (tester) async {
         await _pumpHome(tester);
@@ -334,6 +405,8 @@ void main() {
         expect(find.byKey(_rail), findsOneWidget);
         expect(find.byKey(_drawer), findsNothing);
         expect(find.byKey(_menuButton), findsNothing);
+        // The drawer was dismissed, not just hidden with its open flag set.
+        expect(_shellScaffold(tester).isDrawerOpen, isFalse);
 
         // The drawer that vanished must not keep swallowing Back.
         await tester.binding.handlePopRoute();
@@ -344,9 +417,8 @@ void main() {
     );
 
     testWidgets(
-      'drawer restored by a phone -> 1280x720 -> phone round trip closes without popping HomePage',
+      'drawer open across a phone -> 1280x720 -> phone round trip comes back closed',
       (tester) async {
-        final semantics = tester.ensureSemantics();
         final platformCalls = recordPlatformCalls(tester);
         await _pumpHome(tester);
         platformCalls.clear();
@@ -355,41 +427,60 @@ void main() {
           tester.view.physicalSize = const Size(1280, 720);
           await tester.pumpAndSettle();
           expect(find.byKey(_menuButton), findsNothing);
+          expect(_shellScaffold(tester).isDrawerOpen, isFalse);
           tester.view.physicalSize = _phone;
+          // One frame only: the drawer must not come back open and then
+          // animate shut.
+          await tester.pump();
+          expect(find.byKey(_drawer), findsNothing);
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
           expect(find.byKey(_rail), findsNothing);
           expect(find.byKey(_menuButton), findsOneWidget);
         }
 
-        // Scaffold brings the drawer back open after the round trip, but
-        // without the route's local history entry that normally takes Back.
+        // Leaving compact dismisses the open drawer, so the phone layout
+        // does not bring back a stale open drawer.
+        await _openDrawer(tester);
+        await tester.tap(_inDrawer('Playlists'));
+        await tester.pumpAndSettle();
         await _openDrawer(tester);
         await roundTrip();
-        expect(find.byKey(_drawer), findsOneWidget);
+        expect(find.byKey(_drawer), findsNothing);
+        expect(_shellScaffold(tester).isDrawerOpen, isFalse);
+        expect(_destination(tester), AppDestination.playlists);
 
+        // Back is not swallowed by a stale drawer: it goes Home as usual.
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
-        expect(find.byKey(_drawer), findsNothing);
+        expect(_destination(tester), AppDestination.home);
+        expect(find.byType(Menu), findsOneWidget);
         expect(find.text(_exitHint), findsNothing);
         expect(_exitCalls(platformCalls), isEmpty);
-        expect(find.byType(Menu), findsOneWidget);
 
-        // Activating an entry without a pointer (TalkBack, keyboard) must
-        // close the drawer, not pop the HomePage route underneath it.
-        await _openDrawer(tester);
+        // After the round trip, activating an entry without a pointer
+        // (TalkBack, keyboard) closes the drawer and never pops the HomePage
+        // route underneath it.
         await roundTrip();
-        expect(find.byKey(_drawer), findsOneWidget);
-        final settingsNode = tester.semantics.find(_inDrawer('Settings'));
-        settingsNode.owner!.performAction(settingsNode.id, SemanticsAction.tap);
-        await tester.pumpAndSettle();
+        await _openDrawer(tester);
+        // Disposed in finally, so a failing expectation does not also leave
+        // the handle open (Flutter checks handles before tear-downs run).
+        final semantics = tester.ensureSemantics();
+        try {
+          await tester.pump();
+          final settingsNode = tester.semantics.find(_inDrawer('Settings'));
+          settingsNode.owner!
+              .performAction(settingsNode.id, SemanticsAction.tap);
+          await tester.pumpAndSettle();
+        } finally {
+          semantics.dispose();
+        }
 
         expect(find.byKey(_drawer), findsNothing);
         expect(find.byType(HomePage), findsOneWidget);
         expect(find.byType(Setting), findsOneWidget);
         expect(_destination(tester), AppDestination.settings);
         expect(tester.takeException(), isNull);
-        semantics.dispose();
       },
     );
 
@@ -461,8 +552,43 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(ParentalControlPage), findsNothing);
+        expect(find.byKey(_drawer), findsNothing);
         expect(find.byType(Menu), findsOneWidget);
         expect(_destination(tester), AppDestination.home);
+      },
+    );
+
+    testWidgets(
+      'embedded Saved header at 320x568 and text scale 2 stays on one line',
+      (tester) async {
+        await _pumpHome(
+          tester,
+          size: const Size(320, 568),
+          textScaler: const TextScaler.linear(2),
+          preferences: await mockPreferences({
+            'favourite_channel_ids': ['Alpha'],
+          }),
+        );
+        _container(tester)
+            .read(appDestinationProvider.notifier)
+            .select(AppDestination.saved);
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(SavedChannelsPage), findsOneWidget);
+        // With a favourite saved, "Clear all" and the hamburger squeeze the
+        // title: it must truncate on one line, not wrap mid-word.
+        expect(find.text('Clear all'), findsOneWidget);
+        expect(find.byKey(_menuButton), findsOneWidget);
+        final title = find.text('Saved shows');
+        expect(title, findsOneWidget);
+        final paragraph = tester.renderObject<RenderParagraph>(title);
+        final boxes = paragraph.getBoxesForSelection(
+          const TextSelection(baseOffset: 0, extentOffset: 'Saved shows'.length),
+        );
+        expect(boxes, isNotEmpty);
+        final lineTops = {for (final box in boxes) box.top};
+        expect(lineTops, hasLength(1), reason: 'Title wrapped onto lines');
       },
     );
   });

@@ -30,16 +30,22 @@ class _HomePageState extends ConsumerState<HomePage> {
   void _handleBack(bool didPop, Object? result) {
     if (didPop) return;
 
+    final now = (widget.now ?? DateTime.now)();
     final shellScaffold = _shellScaffoldKey.currentState;
-    // Check hasDrawer too: Scaffold keeps isDrawerOpen set if the drawer is
-    // removed while open (resized to the rail layout).
+    // Check hasDrawer too, in case the open flag outlived the drawer itself.
     if (shellScaffold != null &&
         shellScaffold.hasDrawer &&
         shellScaffold.isDrawerOpen) {
       // Closing the drawer is not a Back on Home: disarm the exit
-      // confirmation so the next Back asks again instead of exiting.
+      // confirmation so the next Back asks again instead of exiting. Only
+      // take down the snackbar when it is the exit hint, never an unrelated
+      // one such as a playlist confirmation.
+      final armedAt = _lastBackPressedAt;
       _lastBackPressedAt = null;
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      if (armedAt != null &&
+          now.difference(armedAt) <= _exitConfirmationWindow) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      }
       shellScaffold.closeDrawer();
       return;
     }
@@ -51,7 +57,6 @@ class _HomePageState extends ConsumerState<HomePage> {
       return;
     }
 
-    final now = (widget.now ?? DateTime.now)();
     final previousPress = _lastBackPressedAt;
     if (previousPress != null &&
         now.difference(previousPress) <= _exitConfirmationWindow) {

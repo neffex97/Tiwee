@@ -22,32 +22,47 @@ class SavedChannelsPage extends ConsumerWidget {
       children: [
         Padding(
           padding: EdgeInsets.fromLTRB(embedded ? 16 : 4, 8, 4, 8),
-          child: Row(
-            children: [
-              if (embedded)
-                const ShellMenuButton()
-              else
-                IconButton(
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  icon: const Icon(Icons.arrow_back),
-                  color: Colors.white70,
-                ),
-              const Expanded(
-                child: Text(
-                  'Saved shows',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 21,
-                    fontWeight: FontWeight.bold,
+          child: LayoutBuilder(
+            builder: (context, constraints) => Row(
+              children: [
+                if (embedded)
+                  const ShellMenuButton()
+                else
+                  IconButton(
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.arrow_back),
+                    color: Colors.white70,
+                  ),
+                const Expanded(
+                  child: Text(
+                    'Saved shows',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 21,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
-              ),
-              if (savedCount > 0)
-                TextButton(
-                  onPressed: () => _confirmClear(context, ref),
-                  child: const Text('Clear all'),
-                ),
-            ],
+                if (savedCount > 0)
+                  // Capped so large text on a narrow phone truncates the
+                  // label instead of overflowing the header.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * 0.4,
+                    ),
+                    child: TextButton(
+                      onPressed: () => _confirmClear(context, ref),
+                      child: const Text(
+                        'Clear all',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
         Expanded(
