@@ -380,7 +380,7 @@ void main() {
     );
 
     testWidgets(
-      'shows the drawer menu button on compact (>= 480 high) and NavigationRail on medium/expanded',
+      'shows the drawer menu button on compact (>= 480 high) and the side menu on medium/expanded',
       (tester) async {
         for (final size in const [Size(402, 874), Size(599, 480)]) {
           await pumpHome(tester, size: size);
@@ -391,31 +391,41 @@ void main() {
             reason: 'Expected the drawer menu button at $size',
           );
           expect(
-            find.byKey(const Key('app-shell-navigation-rail')),
+            find.byKey(const Key('app-shell-side-menu')),
             findsNothing,
-            reason: 'Expected no NavigationRail at $size',
+            reason: 'Expected no side menu at $size',
           );
         }
 
-        await pumpHome(tester, size: const Size(874, 402));
-        expect(find.byKey(const Key('shell-menu-button')), findsNothing);
-        expect(
-          find.byKey(const Key('app-shell-navigation-rail')),
-          findsOneWidget,
-        );
-
-        await pumpHome(tester, size: const Size(1280, 720));
-        expect(find.byKey(const Key('shell-menu-button')), findsNothing);
-        final expandedRail = tester.widget<NavigationRail>(
-          find.byKey(const Key('app-shell-navigation-rail')),
-        );
-        expect(expandedRail.extended, isTrue);
-        expect(find.text('Settings'), findsOneWidget);
+        for (final size in const [Size(874, 402), Size(1280, 720)]) {
+          await pumpHome(tester, size: size);
+          expect(find.byKey(const Key('shell-menu-button')), findsNothing);
+          expect(find.byType(NavigationRail), findsNothing);
+          expect(
+            find.byKey(const Key('app-shell-side-menu')),
+            findsOneWidget,
+            reason: 'Expected the side menu at $size',
+          );
+          // At rest the side menu is the collapsed column at every width
+          // (the rail used to extend at >= 1024); Settings is still one
+          // reachable entry, named by its tooltip.
+          expect(
+            tester.getSize(find.byKey(const Key('app-shell-side-menu'))).width,
+            72,
+          );
+          expect(
+            find.descendant(
+              of: find.byKey(const Key('app-shell-side-menu')),
+              matching: find.byTooltip('Settings'),
+            ),
+            findsOneWidget,
+          );
+        }
       },
     );
 
     testWidgets(
-      'short windows (< 480 high) keep rail icon-only with tooltips at all widths',
+      'short windows (< 480 high) keep the side menu icon-only with tooltips at all widths',
       (tester) async {
         for (final size in const [
           Size(568, 320),
@@ -430,22 +440,40 @@ void main() {
             findsNothing,
             reason: 'Expected no drawer menu button at short window $size',
           );
+          final sideMenu = find.byKey(const Key('app-shell-side-menu'));
           expect(
-            find.byKey(const Key('app-shell-navigation-rail')),
+            sideMenu,
             findsOneWidget,
-            reason: 'Expected NavigationRail at short window $size',
+            reason: 'Expected the side menu at short window $size',
           );
-
-          final rail = tester.widget<NavigationRail>(
-            find.byKey(const Key('app-shell-navigation-rail')),
-          );
-          expect(rail.labelType, NavigationRailLabelType.none);
-          expect(rail.extended, isFalse);
+          expect(tester.getSize(sideMenu).width, 72);
 
           for (final destination in AppDestination.values) {
+            // Short windows scroll the menu (its entries are built lazily):
+            // bring each entry into view before checking it.
+            await tester.scrollUntilVisible(
+              find.descendant(
+                of: sideMenu,
+                matching: find.byKey(Key('menu-item-${destination.name}')),
+              ),
+              50,
+              scrollable: find.descendant(
+                of: sideMenu,
+                matching: find.byType(Scrollable),
+              ),
+            );
+            await tester.pumpAndSettle();
             expect(
               find.descendant(
-                of: find.byKey(const Key('app-shell-navigation-rail')),
+                of: sideMenu,
+                matching: find.text(destination.label),
+              ),
+              findsNothing,
+              reason: 'Label ${destination.label} shown at $size',
+            );
+            expect(
+              find.descendant(
+                of: sideMenu,
                 matching: find.byWidgetPredicate(
                   (widget) =>
                       widget is Tooltip && widget.message == destination.label,
@@ -455,6 +483,7 @@ void main() {
               reason: 'Missing tooltip for ${destination.label} at $size',
             );
           }
+          expect(tester.takeException(), isNull);
         }
       },
     );
@@ -468,9 +497,12 @@ void main() {
         await tester.pumpAndSettle();
 
         final initialState = tester.state(find.byType(Menu));
-        final scrollable = tester.state<ScrollableState>(
-          find.byType(Scrollable),
+        // Scoped to the page: from 900 on, the side menu has its own list.
+        final menuScrollable = find.descendant(
+          of: find.byType(Menu),
+          matching: find.byType(Scrollable),
         );
+        final scrollable = tester.state<ScrollableState>(menuScrollable);
         final initialOffset = scrollable.position.pixels;
         expect(initialOffset, greaterThan(0));
 
@@ -481,7 +513,7 @@ void main() {
           expect(tester.state(find.byType(Menu)), same(initialState));
           expect(
             tester
-                .state<ScrollableState>(find.byType(Scrollable))
+                .state<ScrollableState>(menuScrollable)
                 .position
                 .pixels,
             initialOffset,
@@ -659,7 +691,7 @@ void main() {
     );
 
     testWidgets(
-      'navigation rail respects system safe area on landscape cutout and portrait tablet',
+      'side menu respects system safe area on landscape cutout and portrait tablet',
       (tester) async {
         tester.view
           ..padding = const FakeViewPadding(
@@ -675,7 +707,7 @@ void main() {
         await pumpHome(tester, size: _landscape);
 
         final railRect = tester.getRect(
-          find.byKey(const Key('app-shell-navigation-rail')),
+          find.byKey(const Key('app-shell-side-menu')),
         );
         final dividerWidth = tester
             .getSize(
@@ -702,7 +734,7 @@ void main() {
         await pumpHome(tester, size: const Size(768, 1024));
 
         final tabletRailRect = tester.getRect(
-          find.byKey(const Key('app-shell-navigation-rail')),
+          find.byKey(const Key('app-shell-side-menu')),
         );
         expect(tabletRailRect.top, greaterThanOrEqualTo(24));
       },
@@ -719,7 +751,7 @@ void main() {
       final focused = FocusManager.instance.primaryFocus?.context;
       expect(focused, isNotNull);
       final railElement = tester.element(
-        find.byKey(const Key('app-shell-navigation-rail')),
+        find.byKey(const Key('app-shell-side-menu')),
       );
       var inRail = false;
       focused!.visitAncestorElements((ancestor) {
@@ -996,12 +1028,7 @@ void main() {
           channels: channels,
         );
 
-        await tester.tap(
-          find.descendant(
-            of: find.byKey(const Key('app-shell-navigation-rail')),
-            matching: find.text('Saved'),
-          ),
-        );
+        await tapShellMenuItem(tester, 'Saved');
         await tester.pumpAndSettle();
 
         expect(find.byType(ChannelGrid), findsOneWidget);

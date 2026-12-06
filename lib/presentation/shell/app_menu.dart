@@ -160,22 +160,34 @@ class AppMenuList extends ConsumerWidget {
         _ => 0,
       };
       final icon = Icon(selected ? item.selectedIcon : item.icon);
-      final leading = count > 0 ? Badge.count(count: count, child: icon) : icon;
-      final listTile = ListTile(
-        key: Key('menu-item-${item.name}'),
-        selected: selected,
-        selectedColor: Colors.white,
-        selectedTileColor: context.colors.card,
-        iconColor: Colors.white70,
-        textColor: Colors.white70,
-        leading: leading,
-        title: expanded ? Text(item.label) : null,
-        onTap: () => onItemTap(item),
-      );
-      if (expanded) return listTile;
+      final badged = count > 0 ? Badge.count(count: count, child: icon) : icon;
+      // Expanded and collapsed tiles have the same widget types down to the
+      // ListTile, so flipping [expanded] (the side menu does it on focus)
+      // updates the tile in place and a focused tile keeps its focus. Only
+      // the leading icon gains a tooltip, and Semantics gains a label, when
+      // the label text is not shown.
       return Semantics(
-        label: item.label,
-        child: Tooltip(message: item.label, child: listTile),
+        label: expanded ? null : item.label,
+        child: ListTile(
+          key: Key('menu-item-${item.name}'),
+          selected: selected,
+          selectedColor: Colors.white,
+          selectedTileColor: context.colors.card,
+          iconColor: Colors.white70,
+          textColor: Colors.white70,
+          // The same start inset in both modes centres the icon in the
+          // 72 px side column and keeps it in place when the column expands.
+          contentPadding: const EdgeInsetsDirectional.only(start: 24, end: 16),
+          leading: expanded
+              ? badged
+              : Tooltip(
+                  message: item.label,
+                  excludeFromSemantics: true,
+                  child: badged,
+                ),
+          title: expanded ? Text(item.label) : null,
+          onTap: () => onItemTap(item),
+        ),
       );
     }
 

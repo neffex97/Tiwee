@@ -11,6 +11,7 @@ import 'package:tiwee/domain/entities/playlist_credentials.dart';
 import 'package:tiwee/domain/entities/playlist_entity.dart';
 import 'package:tiwee/domain/repositories/i_channel_repository.dart';
 import 'package:tiwee/domain/repositories/i_playlist_repository.dart';
+import 'package:tiwee/presentation/shell/app_menu.dart';
 
 /// In-memory preferences for tests.
 Future<SharedPreferences> mockPreferences([
@@ -72,12 +73,12 @@ Future<void> pumpApp(
 
 const Key _shellMenuButtonKey = Key('shell-menu-button');
 const Key _shellDrawerKey = Key('app-shell-drawer');
-const Key _shellRailKey = Key('app-shell-navigation-rail');
+const Key _shellSideMenuKey = Key('app-shell-side-menu');
 
 /// Opens the shell's modal drawer by tapping the hamburger, then settles.
 ///
 /// Does nothing when the drawer is already open or the window has no drawer
-/// (no hamburger is shown, as in rail mode).
+/// (no hamburger is shown, as in side-menu mode).
 Future<void> openShellMenu(WidgetTester tester) async {
   if (find.byKey(_shellDrawerKey).evaluate().isNotEmpty) return;
   final button = find.byKey(_shellMenuButtonKey).hitTestable();
@@ -87,15 +88,29 @@ Future<void> openShellMenu(WidgetTester tester) async {
 }
 
 /// Taps the shell menu entry labelled [label]: inside the modal drawer
-/// (opening it first) when the window has one, otherwise on the rail.
+/// (opening it first) when the window has one, otherwise in the side menu.
+///
+/// The collapsed side menu shows no labels, so there the entry is found by
+/// its `menu-item-<name>` key and tapped by touch, which never expands the
+/// menu (a hover would leave it expanded over the content).
 ///
 /// Does not pump after the tap, so callers control the frames that follow.
 Future<void> tapShellMenuItem(WidgetTester tester, String label) async {
   await openShellMenu(tester);
   final drawer = find.byKey(_shellDrawerKey);
-  final host =
-      drawer.evaluate().isNotEmpty ? drawer : find.byKey(_shellRailKey);
-  await tester.tap(find.descendant(of: host, matching: find.text(label)));
+  if (drawer.evaluate().isNotEmpty) {
+    await tester.tap(find.descendant(of: drawer, matching: find.text(label)));
+    return;
+  }
+  final item = AppMenuItem.values.firstWhere((item) => item.label == label);
+  final entry = find.descendant(
+    of: find.byKey(_shellSideMenuKey),
+    matching: find.byKey(Key('menu-item-${item.name}')),
+  );
+  // Short windows scroll the menu: bring the entry on screen first.
+  await tester.ensureVisible(entry);
+  await tester.pumpAndSettle();
+  await tester.tap(entry);
 }
 
 /// Captures platform-channel calls (such as `SystemNavigator.pop`) for the

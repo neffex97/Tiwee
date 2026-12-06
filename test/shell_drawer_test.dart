@@ -27,7 +27,7 @@ const Size _phone = Size(402, 874);
 
 const Key _menuButton = Key('shell-menu-button');
 const Key _drawer = Key('app-shell-drawer');
-const Key _rail = Key('app-shell-navigation-rail');
+const Key _sideMenu = Key('app-shell-side-menu');
 const String _exitHint = 'Press back again to exit Tiwee.';
 
 const List<String> _menuLabels = [
@@ -183,7 +183,7 @@ void main() {
             findsOneWidget,
             reason: 'Expected the menu button on ${entry.key}',
           );
-          expect(find.byKey(_rail), findsNothing);
+          expect(find.byKey(_sideMenu), findsNothing);
         }
       },
     );
@@ -402,7 +402,7 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(_destination(tester), AppDestination.playlists);
         expect(find.byType(PlaylistsPage), findsOneWidget);
-        expect(find.byKey(_rail), findsOneWidget);
+        expect(find.byKey(_sideMenu), findsOneWidget);
         expect(find.byKey(_drawer), findsNothing);
         expect(find.byKey(_menuButton), findsNothing);
         // The drawer was dismissed, not just hidden with its open flag set.
@@ -435,7 +435,7 @@ void main() {
           expect(find.byKey(_drawer), findsNothing);
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
-          expect(find.byKey(_rail), findsNothing);
+          expect(find.byKey(_sideMenu), findsNothing);
           expect(find.byKey(_menuButton), findsOneWidget);
         }
 

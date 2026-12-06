@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
 import 'package:tiwee/presentation/screens/home/menu.dart';
 import 'package:tiwee/presentation/screens/home/playlists_page.dart';
@@ -10,10 +9,11 @@ import 'package:tiwee/presentation/screens/home/saved_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/setting.dart';
 import 'package:tiwee/presentation/shell/app_destination.dart';
 import 'package:tiwee/presentation/shell/app_menu.dart';
+import 'package:tiwee/presentation/shell/app_side_menu.dart';
 import 'package:tiwee/presentation/shell/window_class.dart';
 
-/// Viewport height threshold below which the navigation rail collapses to
-/// icon-only with tooltips so short landscape windows keep vertical room.
+/// Windows shorter than this use the side menu even at compact width, so
+/// short landscape phones keep their vertical room for content.
 const double _kShortWindowMaxHeight = 480;
 
 /// Adaptive navigation shell hosting the four top-level destinations.
@@ -21,9 +21,11 @@ const double _kShortWindowMaxHeight = 480;
 /// At [WindowClass.compact] with a viewport at least 480 high it offers the
 /// [AppMenuList] in a modal [Drawer], opened by the `ShellMenuButton` in each
 /// destination's header. [WindowClass.medium] / [WindowClass.expanded] and
-/// short windows (< 480 high) get a [NavigationRail] instead. The destination
-/// body stays under one [GlobalKey] so crossing width breakpoints preserves
-/// scroll position, focus, and page state.
+/// short windows (< 480 high) get the permanent [AppSideMenu] instead: a
+/// slot of [kSideMenuCollapsedWidth] is reserved left of the content, and
+/// the menu expands over the content without moving it. The destination body
+/// stays under one [GlobalKey] so crossing width breakpoints preserves scroll
+/// position, focus, and page state.
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({this.scaffoldKey, super.key});
 
@@ -65,22 +67,16 @@ class _AppShellState extends ConsumerState<AppShell> {
   /// its open flag and shows the drawer again, open, once the window is back
   /// in the phone layout.
   void _dismissDrawerIfReplaced() {
-    if (!_showsSideChrome(MediaQuery.sizeOf(context))) return;
+    if (!_showsSideMenu(MediaQuery.sizeOf(context))) return;
     final scaffold = _scaffoldKey.currentState;
     if (scaffold != null && scaffold.hasDrawer && scaffold.isDrawerOpen) {
       scaffold.closeDrawer();
     }
   }
 
-  static bool _showsSideChrome(Size size) =>
+  static bool _showsSideMenu(Size size) =>
       windowClassForWidth(size.width) != WindowClass.compact ||
       size.height < _kShortWindowMaxHeight;
-
-  void _selectDestination(int index) {
-    ref.read(appDestinationProvider.notifier).select(
-          AppDestination.values[index],
-        );
-  }
 
   /// Closes the drawer, then runs [item] with this state's context and ref.
   ///
@@ -88,31 +84,17 @@ class _AppShellState extends ConsumerState<AppShell> {
   /// dialogs, sheets and routes [activateMenuItem] opens check
   /// `context.mounted` and read providers after they return.
   ///
-  /// Closes through the Scaffold rather than `Navigator.pop`: after a resize
-  /// to the rail and back, Scaffold restores the drawer open without its
-  /// local history entry, and a pop activated without a pointer (keyboard,
-  /// TalkBack) would then remove the HomePage route itself.
+  /// Closes through the Scaffold rather than `Navigator.pop`, which would
+  /// remove the HomePage route itself if the drawer were ever shown without
+  /// its local history entry (activation by keyboard or TalkBack).
   void _onDrawerItemTap(AppMenuItem item) {
     _scaffoldKey.currentState?.closeDrawer();
     unawaited(activateMenuItem(context, ref, item));
   }
 
-  Widget _destinationIcon(
-    AppDestination destination, {
-    required bool selected,
-    required int savedCount,
-    required int playlistCount,
-    required bool showTooltip,
-  }) {
-    final icon = Icon(selected ? destination.selectedIcon : destination.icon);
-    final count = switch (destination) {
-      AppDestination.saved => savedCount,
-      AppDestination.playlists => playlistCount,
-      AppDestination.home || AppDestination.settings => 0,
-    };
-    final badged = count > 0 ? Badge.count(count: count, child: icon) : icon;
-    if (!showTooltip) return badged;
-    return Tooltip(message: destination.label, child: badged);
+  /// Runs [item] chosen in the side menu, with this state's context and ref.
+  void _onSideMenuItemTap(AppMenuItem item) {
+    unawaited(activateMenuItem(context, ref, item));
   }
 
   Widget _destinationPage(AppDestination destination) {
@@ -155,24 +137,11 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   Widget build(BuildContext context) {
     final destination = ref.watch(appDestinationProvider);
-    final savedCount = ref.watch(favouritesProvider.select((s) => s.length));
-    final playlistCount = ref.watch(
-      visiblePlaylistsProvider.select((list) => list.length),
-    );
-
-    final size = MediaQuery.sizeOf(context);
-    final windowClass = windowClassForWidth(size.width);
-    final isShort = size.height < _kShortWindowMaxHeight;
-    final showRail = _showsSideChrome(size);
-    final isExtended =
-        showRail && !isShort && windowClass == WindowClass.expanded;
-    final railLabelType = isShort || isExtended
-        ? NavigationRailLabelType.none
-        : NavigationRailLabelType.all;
-    final showRailTooltips = isShort;
+    final showSideMenu = _showsSideMenu(MediaQuery.sizeOf(context));
 
     final body = SafeArea(
-      left: !showRail,
+      // The side menu's slot already clears the left inset.
+      left: !showSideMenu,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
@@ -182,7 +151,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               actions: <Type, Action<Intent>>{
                 DirectionalFocusIntent: _ShellBodyDirectionalFocusAction(
                   bodyScopeNode: _bodyFocusScopeNode,
-                  allowParentLeft: showRail,
+                  allowParentLeft: showSideMenu,
                 ),
               },
               child: FocusTraversalGroup(
@@ -212,7 +181,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       policy: OrderedTraversalPolicy(),
       child: Scaffold(
         key: _scaffoldKey,
-        drawer: showRail
+        drawer: showSideMenu
             ? null
             : Drawer(
                 key: const Key('app-shell-drawer'),
@@ -232,50 +201,58 @@ class _AppShellState extends ConsumerState<AppShell> {
               begin: Alignment.topLeft,
             ),
           ),
-          child: showRail
-              ? Row(
+          child: showSideMenu
+              ? Stack(
+                  fit: StackFit.expand,
                   children: [
-                    FocusTraversalOrder(
-                      order: const NumericFocusOrder(0),
-                      child: SafeArea(
-                        right: false,
-                        child: NavigationRail(
-                          key: const Key('app-shell-navigation-rail'),
-                          backgroundColor: Colors.transparent,
-                          selectedIndex: destination.index,
-                          extended: isExtended,
-                          labelType: railLabelType,
-                          scrollable: isShort,
-                          onDestinationSelected: _selectDestination,
-                          destinations: [
-                            for (final item in AppDestination.values)
-                              NavigationRailDestination(
-                                icon: _destinationIcon(
-                                  item,
-                                  selected: false,
-                                  savedCount: savedCount,
-                                  playlistCount: playlistCount,
-                                  showTooltip: showRailTooltips,
-                                ),
-                                selectedIcon: _destinationIcon(
-                                  item,
-                                  selected: true,
-                                  savedCount: savedCount,
-                                  playlistCount: playlistCount,
-                                  showTooltip: showRailTooltips,
-                                ),
-                                label: Text(item.label),
+                    Row(
+                      children: [
+                        // Reserved for the collapsed menu (and the left
+                        // inset), so its expansion never moves the body.
+                        SizedBox(
+                          width: MediaQuery.paddingOf(context).left +
+                              kSideMenuCollapsedWidth,
+                        ),
+                        const VerticalDivider(
+                          width: 1,
+                          thickness: 1,
+                          color: Colors.white12,
+                        ),
+                        Expanded(child: keyedBody),
+                      ],
+                    ),
+                    // Only left/top/bottom: the menu sizes its own width,
+                    // so outside it the content keeps every pointer event.
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      bottom: 0,
+                      child: FocusTraversalOrder(
+                        order: const NumericFocusOrder(0),
+                        child: Actions(
+                          actions: <Type, Action<Intent>>{
+                            DirectionalFocusIntent:
+                                _SideMenuDirectionalFocusAction(
+                              bodyScopeNode: _bodyFocusScopeNode,
+                            ),
+                          },
+                          // The right inset (landscape notch on that side)
+                          // is not the menu's: left in MediaQuery, every
+                          // ListTile would pad by it inside the 72 px column.
+                          child: MediaQuery.removePadding(
+                            context: context,
+                            removeRight: true,
+                            child: SafeArea(
+                              right: false,
+                              child: AppSideMenu(
+                                key: const Key('app-shell-side-menu'),
+                                onItemTap: _onSideMenuItemTap,
                               ),
-                          ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                    const VerticalDivider(
-                      width: 1,
-                      thickness: 1,
-                      color: Colors.white12,
-                    ),
-                    Expanded(child: keyedBody),
                   ],
                 )
               : keyedBody,
@@ -285,9 +262,10 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 }
 
-/// Keeps vertical arrow traversal inside the destination body when the rail is
-/// on the left (preventing ArrowUp at the top row from jumping sideways into the
-/// rail), while still allowing ArrowLeft to enter the rail.
+/// Keeps vertical arrow traversal inside the destination body when the side
+/// menu is on the left (preventing ArrowUp at the top row from jumping
+/// sideways into the menu), while still allowing ArrowLeft at the content's
+/// left edge to enter the menu.
 class _ShellBodyDirectionalFocusAction extends Action<DirectionalFocusIntent> {
   _ShellBodyDirectionalFocusAction({
     required this.bodyScopeNode,
@@ -315,5 +293,35 @@ class _ShellBodyDirectionalFocusAction extends Action<DirectionalFocusIntent> {
       bodyScopeNode.directionalTraversalEdgeBehavior =
           TraversalEdgeBehavior.stop;
     }
+  }
+}
+
+/// Arrow keys inside the side menu: Up/Down move between entries and stop at
+/// the ends; Right returns to the content, to the item that last had focus
+/// there.
+///
+/// Right is not left to geometric traversal: the expanded menu covers the
+/// first column of the content, which would make Right skip it.
+class _SideMenuDirectionalFocusAction extends Action<DirectionalFocusIntent> {
+  _SideMenuDirectionalFocusAction({required this.bodyScopeNode});
+
+  final FocusScopeNode bodyScopeNode;
+
+  @override
+  void invoke(DirectionalFocusIntent intent) {
+    final current = FocusManager.instance.primaryFocus;
+    if (current == null) return;
+    if (intent.direction != TraversalDirection.right) {
+      current.focusInDirection(intent.direction);
+      return;
+    }
+    if (bodyScopeNode.focusedChild != null) {
+      // Restores the remembered child.
+      bodyScopeNode.requestFocus();
+      return;
+    }
+    final first = FocusTraversalGroup.maybeOfNode(bodyScopeNode)
+        ?.findFirstFocus(bodyScopeNode, ignoreCurrentFocus: true);
+    (first ?? bodyScopeNode).requestFocus();
   }
 }
