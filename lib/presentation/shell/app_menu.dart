@@ -1,0 +1,190 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tiwee/core/providers.dart';
+import 'package:tiwee/core/theme/app_colors.dart';
+import 'package:tiwee/presentation/screens/home/parental_control_page.dart';
+import 'package:tiwee/presentation/shell/app_destination.dart';
+import 'package:tiwee/presentation/widgets/playlist/add_playlist_dialog.dart';
+import 'package:tiwee/presentation/widgets/setting/sleep_timer_picker.dart';
+
+/// Entries of the Kodi-style app menu: the four top-level destinations plus
+/// actions that open a dialog, sheet or page instead of switching destination.
+enum AppMenuItem {
+  home,
+  saved,
+  playlists,
+  addPlaylist,
+  parental,
+  sleepTimer,
+  settings;
+
+  /// Destinations and the add-playlist action.
+  static const List<AppMenuItem> topGroup = [
+    home,
+    saved,
+    playlists,
+    addPlaylist,
+  ];
+
+  /// Utilities and settings, shown below a divider.
+  static const List<AppMenuItem> bottomGroup = [parental, sleepTimer, settings];
+
+  /// The shell destination this item selects, or null for action items.
+  AppDestination? get destination {
+    switch (this) {
+      case AppMenuItem.home:
+        return AppDestination.home;
+      case AppMenuItem.saved:
+        return AppDestination.saved;
+      case AppMenuItem.playlists:
+        return AppDestination.playlists;
+      case AppMenuItem.settings:
+        return AppDestination.settings;
+      case AppMenuItem.addPlaylist:
+      case AppMenuItem.parental:
+      case AppMenuItem.sleepTimer:
+        return null;
+    }
+  }
+
+  String get label {
+    switch (this) {
+      case AppMenuItem.home:
+        return 'Home';
+      case AppMenuItem.saved:
+        return 'Saved';
+      case AppMenuItem.playlists:
+        return 'Playlists';
+      case AppMenuItem.addPlaylist:
+        return 'Add playlist';
+      case AppMenuItem.parental:
+        return 'Parental control';
+      case AppMenuItem.sleepTimer:
+        return 'Sleep timer';
+      case AppMenuItem.settings:
+        return 'Settings';
+    }
+  }
+
+  IconData get icon {
+    switch (this) {
+      case AppMenuItem.addPlaylist:
+        return Icons.add_circle_outline;
+      case AppMenuItem.parental:
+        return Icons.lock_outline;
+      case AppMenuItem.sleepTimer:
+        return Icons.bedtime_outlined;
+      case AppMenuItem.home:
+      case AppMenuItem.saved:
+      case AppMenuItem.playlists:
+      case AppMenuItem.settings:
+        return destination!.icon;
+    }
+  }
+
+  IconData get selectedIcon {
+    switch (this) {
+      case AppMenuItem.addPlaylist:
+        return Icons.add_circle;
+      case AppMenuItem.parental:
+        return Icons.lock;
+      case AppMenuItem.sleepTimer:
+        return Icons.bedtime;
+      case AppMenuItem.home:
+      case AppMenuItem.saved:
+      case AppMenuItem.playlists:
+      case AppMenuItem.settings:
+        return destination!.selectedIcon;
+    }
+  }
+}
+
+/// Performs the action behind [item].
+///
+/// [context] must outlive any menu or drawer that triggered the call (use the
+/// shell's long-lived context), since dialogs and routes are shown through it.
+Future<void> activateMenuItem(
+  BuildContext context,
+  WidgetRef ref,
+  AppMenuItem item,
+) async {
+  final destination = item.destination;
+  if (destination != null) {
+    ref.read(appDestinationProvider.notifier).select(destination);
+    return;
+  }
+  switch (item) {
+    case AppMenuItem.addPlaylist:
+      await showAddPlaylistDialog(context, ref);
+    case AppMenuItem.parental:
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(builder: (_) => const ParentalControlPage()),
+      );
+    case AppMenuItem.sleepTimer:
+      await showSleepTimerPicker(context, ref);
+    case AppMenuItem.home:
+    case AppMenuItem.saved:
+    case AppMenuItem.playlists:
+    case AppMenuItem.settings:
+      break;
+  }
+}
+
+/// The scrollable menu shared by the modal drawer and the side column.
+///
+/// When [expanded] is false only icons are shown, each with a tooltip and
+/// semantics label.
+class AppMenuList extends ConsumerWidget {
+  const AppMenuList({
+    required this.expanded,
+    required this.onItemTap,
+    super.key,
+  });
+
+  final bool expanded;
+  final ValueChanged<AppMenuItem> onItemTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(appDestinationProvider);
+    final savedCount = ref.watch(favouritesProvider.select((s) => s.length));
+    final playlistCount = ref.watch(
+      visiblePlaylistsProvider.select((list) => list.length),
+    );
+
+    Widget tile(AppMenuItem item) {
+      final selected = item.destination == current;
+      final count = switch (item) {
+        AppMenuItem.saved => savedCount,
+        AppMenuItem.playlists => playlistCount,
+        _ => 0,
+      };
+      final icon = Icon(selected ? item.selectedIcon : item.icon);
+      final leading = count > 0 ? Badge.count(count: count, child: icon) : icon;
+      final listTile = ListTile(
+        key: Key('menu-item-${item.name}'),
+        selected: selected,
+        selectedColor: Colors.white,
+        selectedTileColor: context.colors.card,
+        iconColor: Colors.white70,
+        textColor: Colors.white70,
+        leading: leading,
+        title: expanded ? Text(item.label) : null,
+        onTap: () => onItemTap(item),
+      );
+      if (expanded) return listTile;
+      return Semantics(
+        label: item.label,
+        child: Tooltip(message: item.label, child: listTile),
+      );
+    }
+
+    return ListView(
+      children: [
+        for (final item in AppMenuItem.topGroup) tile(item),
+        const Divider(),
+        for (final item in AppMenuItem.bottomGroup) tile(item),
+      ],
+    );
+  }
+}
