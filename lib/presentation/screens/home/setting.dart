@@ -13,6 +13,7 @@ import 'package:tiwee/presentation/screens/home/parental_control_page.dart';
 import 'package:tiwee/presentation/widgets/clock_label.dart';
 import 'package:tiwee/presentation/widgets/main_appbar.dart';
 import 'package:tiwee/presentation/widgets/setting/setting_card.dart';
+import 'package:tiwee/presentation/widgets/setting/sleep_timer_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 const ColorFilter _whiteSvgFilter = ColorFilter.mode(
@@ -195,21 +196,13 @@ class _ThemeTile extends ConsumerWidget {
 class _SleepTimerTile extends ConsumerWidget {
   const _SleepTimerTile();
 
-  static const List<Duration> _choices = [
-    Duration(minutes: 15),
-    Duration(minutes: 30),
-    Duration(minutes: 45),
-    Duration(hours: 1),
-    Duration(hours: 2),
-  ];
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final timer = ref.watch(sleepTimerProvider);
     final endsAt = timer.endsAt;
 
     return SettingCard(
-      onTap: () => _pick(context, ref, isActive: timer.isActive),
+      onTap: () => showSleepTimerPicker(context, ref),
       child: _ScaledTileBody(
         children: [
           Assets.icons.alarm.svg(
@@ -234,69 +227,6 @@ class _SleepTimerTile extends ConsumerWidget {
         ],
       ),
     );
-  }
-
-  Future<void> _pick(
-    BuildContext context,
-    WidgetRef ref, {
-    required bool isActive,
-  }) async {
-    final choice = await showModalBottomSheet<Duration>(
-      context: context,
-      backgroundColor: kGray,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                'Stop playback after',
-                style: TextStyle(color: Colors.white, fontSize: 18),
-              ),
-            ),
-            for (final duration in _choices)
-              ListTile(
-                title: Text(
-                  _label(duration),
-                  style: const TextStyle(color: Colors.white70),
-                ),
-                onTap: () => Navigator.pop(context, duration),
-              ),
-            if (isActive)
-              ListTile(
-                leading: const Icon(Icons.close, color: Colors.redAccent),
-                title: const Text(
-                  'Turn off',
-                  style: TextStyle(color: Colors.redAccent),
-                ),
-                onTap: () => Navigator.pop(context, Duration.zero),
-              ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-
-    if (choice == null || !context.mounted) return;
-
-    final notifier = ref.read(sleepTimerProvider.notifier);
-    if (choice == Duration.zero) {
-      notifier.cancel();
-      ShowSnackBar(context: context, text: 'Sleep timer off').show();
-      return;
-    }
-
-    notifier.start(choice);
-    ShowSnackBar(
-      context: context,
-      text: 'Playback stops in ${_label(choice)}',
-    ).show();
-  }
-
-  static String _label(Duration duration) {
-    if (duration.inMinutes < 60) return '${duration.inMinutes} minutes';
-    return duration.inHours == 1 ? '1 hour' : '${duration.inHours} hours';
   }
 }
 
