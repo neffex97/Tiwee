@@ -184,24 +184,6 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    List<MethodCall> recordPlatformCalls(WidgetTester tester) {
-      final platformCalls = <MethodCall>[];
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async {
-          platformCalls.add(call);
-          return null;
-        },
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          SystemChannels.platform,
-          null,
-        ),
-      );
-      return platformCalls;
-    }
-
     testWidgets(
       'navigates from Home to Settings with an inert outgoing fade',
       (tester) async {
@@ -210,50 +192,86 @@ void main() {
         expect(find.byType(Menu), findsOneWidget);
         expect(find.byType(Setting), findsNothing);
 
-        await tester.tap(
-          find.descendant(
-            of: find.byKey(const Key('app-shell-navigation-bar')),
-            matching: find.text('Settings'),
-          ),
-        );
+        bool focusIsInside(Element element) {
+          final focusedContext = FocusManager.instance.primaryFocus?.context;
+          if (focusedContext == null) return false;
+          if (focusedContext == element) return true;
+          var inside = false;
+          focusedContext.visitAncestorElements((ancestor) {
+            if (ancestor == element) {
+              inside = true;
+              return false;
+            }
+            return true;
+          });
+          return inside;
+        }
+
+        void expectInert(Type outgoing) {
+          final outgoingExcludeFocus = tester.widget<ExcludeFocus>(
+            find
+                .ancestor(
+                  of: find.byType(outgoing),
+                  matching: find.byType(ExcludeFocus),
+                )
+                .first,
+          );
+          expect(outgoingExcludeFocus.excluding, isTrue);
+          final outgoingIgnorePointer = tester.widget<IgnorePointer>(
+            find
+                .ancestor(
+                  of: find.byType(outgoing),
+                  matching: find.byType(IgnorePointer),
+                )
+                .first,
+          );
+          expect(outgoingIgnorePointer.ignoring, isTrue);
+        }
+
+        // Home -> Settings from the drawer: the outgoing Menu is inert while
+        // it fades out.
+        await tapShellMenuItem(tester, 'Settings');
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
 
         expect(find.byType(Menu), findsOneWidget);
         expect(find.byType(Setting), findsOneWidget);
-
-        final outgoingExcludeFocus = tester.widget<ExcludeFocus>(
-          find
-              .ancestor(
-                of: find.byType(Menu),
-                matching: find.byType(ExcludeFocus),
-              )
-              .first,
-        );
-        expect(outgoingExcludeFocus.excluding, isTrue);
-
-        // Tabbing during the fade must never move focus into the outgoing Menu.
-        final menuElement = tester.element(find.byType(Menu));
-        for (var i = 0; i < 6; i++) {
-          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-          await tester.pump();
-          final focusedContext = FocusManager.instance.primaryFocus?.context;
-          if (focusedContext != null) {
-            var insideMenu = false;
-            focusedContext.visitAncestorElements((ancestor) {
-              if (ancestor == menuElement) {
-                insideMenu = true;
-                return false;
-              }
-              return true;
-            });
-            expect(insideMenu, isFalse);
-          }
-        }
+        expectInert(Menu);
 
         await tester.pumpAndSettle();
         expect(find.byType(Menu), findsNothing);
         expect(find.byType(Setting), findsOneWidget);
+
+        // Settings -> Home, switched through the provider the drawer entry
+        // calls: the closing drawer keeps focus for the whole 250 ms fade
+        // (it is gone only after ~300 ms), so Tab could not otherwise show
+        // that focus reaches the incoming page and never the outgoing one.
+        ProviderScope.containerOf(tester.element(find.byType(HomePage)))
+            .read(appDestinationProvider.notifier)
+            .select(AppDestination.home);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(find.byType(Setting), findsOneWidget);
+        expect(find.byType(Menu), findsOneWidget);
+        expectInert(Setting);
+
+        // Tabbing during the fade must never move focus into the outgoing
+        // Settings page, and must reach the incoming Menu.
+        final settingElement = tester.element(find.byType(Setting));
+        final menuElement = tester.element(find.byType(Menu));
+        var reachedMenu = false;
+        for (var i = 0; i < 6; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          expect(focusIsInside(settingElement), isFalse);
+          reachedMenu = reachedMenu || focusIsInside(menuElement);
+        }
+        expect(reachedMenu, isTrue);
+
+        await tester.pumpAndSettle();
+        expect(find.byType(Setting), findsNothing);
+        expect(find.byType(Menu), findsOneWidget);
       },
     );
 
@@ -266,12 +284,7 @@ void main() {
         await pumpHome(tester, now: () => currentTime);
         platformCalls.clear();
 
-        await tester.tap(
-          find.descendant(
-            of: find.byKey(const Key('app-shell-navigation-bar')),
-            matching: find.text('Settings'),
-          ),
-        );
+        await tapShellMenuItem(tester, 'Settings');
         await tester.pumpAndSettle();
         expect(find.byType(Setting), findsOneWidget);
 
@@ -335,23 +348,13 @@ void main() {
         expect(find.text('Press back again to exit Tiwee.'), findsOneWidget);
 
         // Tapping another destination clears the timer and hides the snackbar.
-        await tester.tap(
-          find.descendant(
-            of: find.byKey(const Key('app-shell-navigation-bar')),
-            matching: find.text('Saved'),
-          ),
-        );
+        await tapShellMenuItem(tester, 'Saved');
         await tester.pumpAndSettle();
         expect(find.text('Press back again to exit Tiwee.'), findsNothing);
 
         // Returning to Home within 2 s must not inherit the old timer.
         currentTime = currentTime.add(const Duration(milliseconds: 500));
-        await tester.tap(
-          find.descendant(
-            of: find.byKey(const Key('app-shell-navigation-bar')),
-            matching: find.text('Home'),
-          ),
-        );
+        await tapShellMenuItem(tester, 'Home');
         await tester.pumpAndSettle();
 
         currentTime = currentTime.add(const Duration(milliseconds: 500));
@@ -377,14 +380,15 @@ void main() {
     );
 
     testWidgets(
-      'shows NavigationBar on compact (>= 480 high) and NavigationRail on medium/expanded',
+      'shows the drawer menu button on compact (>= 480 high) and NavigationRail on medium/expanded',
       (tester) async {
         for (final size in const [Size(402, 874), Size(599, 480)]) {
           await pumpHome(tester, size: size);
+          expect(find.byType(NavigationBar), findsNothing);
           expect(
-            find.byKey(const Key('app-shell-navigation-bar')),
+            find.byKey(const Key('shell-menu-button')),
             findsOneWidget,
-            reason: 'Expected NavigationBar at $size',
+            reason: 'Expected the drawer menu button at $size',
           );
           expect(
             find.byKey(const Key('app-shell-navigation-rail')),
@@ -394,14 +398,14 @@ void main() {
         }
 
         await pumpHome(tester, size: const Size(874, 402));
-        expect(find.byKey(const Key('app-shell-navigation-bar')), findsNothing);
+        expect(find.byKey(const Key('shell-menu-button')), findsNothing);
         expect(
           find.byKey(const Key('app-shell-navigation-rail')),
           findsOneWidget,
         );
 
         await pumpHome(tester, size: const Size(1280, 720));
-        expect(find.byKey(const Key('app-shell-navigation-bar')), findsNothing);
+        expect(find.byKey(const Key('shell-menu-button')), findsNothing);
         final expandedRail = tester.widget<NavigationRail>(
           find.byKey(const Key('app-shell-navigation-rail')),
         );
@@ -422,9 +426,9 @@ void main() {
           await pumpHome(tester, size: size);
 
           expect(
-            find.byKey(const Key('app-shell-navigation-bar')),
+            find.byKey(const Key('shell-menu-button')),
             findsNothing,
-            reason: 'Expected no NavigationBar at short window $size',
+            reason: 'Expected no drawer menu button at short window $size',
           );
           expect(
             find.byKey(const Key('app-shell-navigation-rail')),
@@ -489,26 +493,33 @@ void main() {
         }
 
         // Verify selected non-Home destination and keyboard focus also survive.
-        await tester.tap(
-          find.descendant(
-            of: find.byKey(const Key('app-shell-navigation-bar')),
-            matching: find.text('Playlists'),
-          ),
-        );
+        await tapShellMenuItem(tester, 'Playlists');
         await tester.pumpAndSettle();
 
         final addButtonFinder = find.widgetWithText(
           FilledButton,
           'Add playlist',
         );
-        final addButtonFocus = Focus.of(tester.element(addButtonFinder));
-        while (!addButtonFocus.hasFocus) {
+        // Look the node up from inside the button: Focus.of on the button's
+        // own element returns an enclosing scope, whose hasFocus is already
+        // true when the header's menu button (hidden in rail mode) is focused.
+        final addButtonFocus = Focus.of(
+          tester.element(
+            find.descendant(
+              of: addButtonFinder,
+              matching: find.text('Add playlist'),
+            ),
+          ),
+        );
+        var tabSteps = 0;
+        while (!addButtonFocus.hasPrimaryFocus && tabSteps < 20) {
           await tester.sendKeyEvent(LogicalKeyboardKey.tab);
           await tester.pump();
+          tabSteps++;
         }
         final focusedNode = FocusManager.instance.primaryFocus;
         expect(focusedNode, isNotNull);
-        expect(addButtonFocus.hasFocus, isTrue);
+        expect(addButtonFocus.hasPrimaryFocus, isTrue);
 
         for (final width in const [900.0, 1300.0, 500.0]) {
           tester.view.physicalSize = Size(width, 600);
@@ -530,12 +541,7 @@ void main() {
     testWidgets('pushed route Back pops only that route', (tester) async {
       await pumpHome(tester);
 
-      await tester.tap(
-        find.descendant(
-          of: find.byKey(const Key('app-shell-navigation-bar')),
-          matching: find.text('Settings'),
-        ),
-      );
+      await tapShellMenuItem(tester, 'Settings');
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Parental'));
@@ -580,19 +586,30 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final navBar = find.byKey(const Key('app-shell-navigation-bar'));
+        await openShellMenu(tester);
+        expect(find.byKey(const Key('app-shell-drawer')), findsOneWidget);
+        final savedBadge = find.descendant(
+          of: find.byKey(const Key('menu-item-saved')),
+          matching: find.byType(Badge),
+        );
+        expect(savedBadge, findsOneWidget);
         expect(
-          find.descendant(of: navBar, matching: find.text('1')),
+          find.descendant(of: savedBadge, matching: find.text('1')),
           findsOneWidget,
         );
 
-        await tester.tap(
-          find.descendant(of: navBar, matching: find.text('Saved')),
-        );
+        await tapShellMenuItem(tester, 'Saved');
         await tester.pumpAndSettle();
 
         expect(find.byType(SavedChannelsPage), findsOneWidget);
         expect(find.byIcon(Icons.arrow_back), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(SavedChannelsPage),
+            matching: find.byKey(const Key('shell-menu-button')),
+          ),
+          findsOneWidget,
+        );
         expect(find.text('Saved shows'), findsOneWidget);
 
         await tester.binding.handlePopRoute();
@@ -603,7 +620,7 @@ void main() {
     );
 
     testWidgets(
-      'notched phone keeps bottom bar flush with bottom and insets body top >= 47 without double bottom padding',
+      'notched phone without a bottom bar insets the body top >= 47 and bottom >= 34',
       (tester) async {
         setViewSize(tester, _portrait);
         tester.view
@@ -631,14 +648,13 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final barRect = tester.getRect(
-          find.byKey(const Key('app-shell-navigation-bar')),
-        );
         final menuRect = tester.getRect(find.byType(Menu));
 
-        expect(barRect.bottom, _portrait.height);
+        expect(find.byType(NavigationBar), findsNothing);
         expect(menuRect.top, greaterThanOrEqualTo(47));
-        expect(menuRect.bottom, lessThanOrEqualTo(barRect.top));
+        // With the bar gone the body itself must clear the home indicator,
+        // without doubling the inset.
+        expect(menuRect.bottom, _portrait.height - 34);
       },
     );
 

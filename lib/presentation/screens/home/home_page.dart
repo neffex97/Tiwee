@@ -19,10 +19,30 @@ class HomePage extends ConsumerStatefulWidget {
 }
 
 class _HomePageState extends ConsumerState<HomePage> {
+  /// The shell's Scaffold. The `canPop: false` scope below vetoes Back before
+  /// the route offers it to the drawer's local history entry, so an open
+  /// drawer has to be closed from here.
+  final GlobalKey<ScaffoldState> _shellScaffoldKey =
+      GlobalKey<ScaffoldState>();
+
   DateTime? _lastBackPressedAt;
 
   void _handleBack(bool didPop, Object? result) {
     if (didPop) return;
+
+    final shellScaffold = _shellScaffoldKey.currentState;
+    // Check hasDrawer too: Scaffold keeps isDrawerOpen set if the drawer is
+    // removed while open (resized to the rail layout).
+    if (shellScaffold != null &&
+        shellScaffold.hasDrawer &&
+        shellScaffold.isDrawerOpen) {
+      // Closing the drawer is not a Back on Home: disarm the exit
+      // confirmation so the next Back asks again instead of exiting.
+      _lastBackPressedAt = null;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      shellScaffold.closeDrawer();
+      return;
+    }
 
     final destination = ref.read(appDestinationProvider);
     if (destination != AppDestination.home) {
@@ -62,7 +82,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     return PopScope<Object?>(
       canPop: false,
       onPopInvokedWithResult: _handleBack,
-      child: const AppShell(),
+      child: AppShell(scaffoldKey: _shellScaffoldKey),
     );
   }
 }

@@ -9,6 +9,7 @@ import 'package:tiwee/data/datasources/iptv_remote_data_source.dart';
 import 'package:tiwee/domain/entities/playlist_entity.dart';
 import 'package:tiwee/domain/repositories/i_playlist_repository.dart';
 import 'package:tiwee/presentation/screens/home/playlist_channels_page.dart';
+import 'package:tiwee/presentation/shell/shell_menu_button.dart';
 import 'package:tiwee/presentation/widgets/focusable_tile.dart';
 import 'package:tiwee/presentation/widgets/playlist/add_playlist_dialog.dart';
 import 'package:tiwee/presentation/widgets/playlist/edit_login_dialog.dart';
@@ -150,7 +151,9 @@ class PlaylistsPage extends ConsumerWidget {
           padding: EdgeInsets.fromLTRB(embedded ? 16 : 4, 8, 4, 8),
           child: Row(
             children: [
-              if (!embedded)
+              if (embedded)
+                const ShellMenuButton()
+              else
                 IconButton(
                   onPressed: () => Navigator.of(context).maybePop(),
                   icon: const Icon(Icons.arrow_back),

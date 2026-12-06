@@ -1493,6 +1493,15 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    /// [count] shown in the badge on the drawer's Playlists entry.
+    Finder playlistsBadgeText(String count) => find.descendant(
+          of: find.descendant(
+            of: find.byKey(const Key('menu-item-playlists')),
+            matching: find.byType(Badge),
+          ),
+          matching: find.text(count),
+        );
+
     testWidgets(
       'shows visible playlist count badge, opens embedded PlaylistsPage, and adds a playlist',
       (tester) async {
@@ -1505,15 +1514,10 @@ void main() {
         );
         await pumpShell(tester, repo);
 
-        final navBar = find.byKey(const Key('app-shell-navigation-bar'));
-        expect(
-          find.descendant(of: navBar, matching: find.text('2')),
-          findsOneWidget,
-        );
+        await openShellMenu(tester);
+        expect(playlistsBadgeText('2'), findsOneWidget);
 
-        await tester.tap(
-          find.descendant(of: navBar, matching: find.text('Playlists')),
-        );
+        await tapShellMenuItem(tester, 'Playlists');
         await tester.pumpAndSettle();
 
         expect(find.byType(PlaylistsPage), findsOneWidget);
@@ -1531,10 +1535,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(repo.addCalls, hasLength(1));
-        expect(
-          find.descendant(of: navBar, matching: find.text('3')),
-          findsOneWidget,
-        );
+        await openShellMenu(tester);
+        expect(playlistsBadgeText('3'), findsOneWidget);
       },
     );
 
@@ -1543,13 +1545,19 @@ void main() {
     ) async {
       await pumpShell(tester, FakePlaylistRepository());
 
-      final navBar = find.byKey(const Key('app-shell-navigation-bar'));
+      await openShellMenu(tester);
+      final drawer = find.byKey(const Key('app-shell-drawer'));
+      expect(drawer, findsOneWidget);
       expect(
-        find.descendant(of: navBar, matching: find.byType(Badge)),
+        find.descendant(of: drawer, matching: find.text('Playlists')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: drawer, matching: find.byType(Badge)),
         findsNothing,
       );
       expect(
-        find.descendant(of: navBar, matching: find.text('0')),
+        find.descendant(of: drawer, matching: find.text('0')),
         findsNothing,
       );
     });
@@ -1559,10 +1567,7 @@ void main() {
     ) async {
       await pumpShell(tester, FakePlaylistRepository());
 
-      final navBar = find.byKey(const Key('app-shell-navigation-bar'));
-      await tester.tap(
-        find.descendant(of: navBar, matching: find.text('Settings')),
-      );
+      await tapShellMenuItem(tester, 'Settings');
       await tester.pumpAndSettle();
 
       expect(find.byType(Setting), findsOneWidget);

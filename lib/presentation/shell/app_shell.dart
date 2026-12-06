@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tiwee/core/providers.dart';
@@ -7,6 +9,7 @@ import 'package:tiwee/presentation/screens/home/playlists_page.dart';
 import 'package:tiwee/presentation/screens/home/saved_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/setting.dart';
 import 'package:tiwee/presentation/shell/app_destination.dart';
+import 'package:tiwee/presentation/shell/app_menu.dart';
 import 'package:tiwee/presentation/shell/window_class.dart';
 
 /// Viewport height threshold below which the navigation rail collapses to
@@ -15,13 +18,18 @@ const double _kShortWindowMaxHeight = 480;
 
 /// Adaptive navigation shell hosting the four top-level destinations.
 ///
-/// Renders a bottom [NavigationBar] at [WindowClass.compact] when viewport
-/// height is at least 480 and a [NavigationRail] at [WindowClass.medium] /
-/// [WindowClass.expanded] or short windows (< 480 high), while keeping the
-/// destination body under one [GlobalKey] so crossing width breakpoints
-/// preserves scroll position, focus, and page state.
+/// At [WindowClass.compact] with a viewport at least 480 high it offers the
+/// [AppMenuList] in a modal [Drawer], opened by the `ShellMenuButton` in each
+/// destination's header. [WindowClass.medium] / [WindowClass.expanded] and
+/// short windows (< 480 high) get a [NavigationRail] instead. The destination
+/// body stays under one [GlobalKey] so crossing width breakpoints preserves
+/// scroll position, focus, and page state.
 class AppShell extends ConsumerStatefulWidget {
-  const AppShell({super.key});
+  const AppShell({this.scaffoldKey, super.key});
+
+  /// Key for the shell's [Scaffold], so the host page can tell whether the
+  /// drawer is open (and close it) when the system Back button is pressed.
+  final GlobalKey<ScaffoldState>? scaffoldKey;
 
   @override
   ConsumerState<AppShell> createState() => _AppShellState();
@@ -29,10 +37,14 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell> {
   final GlobalKey _bodyKey = GlobalKey();
+  final GlobalKey<ScaffoldState> _ownScaffoldKey = GlobalKey<ScaffoldState>();
   final FocusScopeNode _bodyFocusScopeNode = FocusScopeNode(
     debugLabel: 'AppShellBodyScope',
     traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
   );
+
+  GlobalKey<ScaffoldState> get _scaffoldKey =>
+      widget.scaffoldKey ?? _ownScaffoldKey;
 
   @override
   void dispose() {
@@ -44,6 +56,21 @@ class _AppShellState extends ConsumerState<AppShell> {
     ref.read(appDestinationProvider.notifier).select(
           AppDestination.values[index],
         );
+  }
+
+  /// Closes the drawer, then runs [item] with this state's context and ref.
+  ///
+  /// The drawer's own context is unmounted once it has closed, while the
+  /// dialogs, sheets and routes [activateMenuItem] opens check
+  /// `context.mounted` and read providers after they return.
+  ///
+  /// Closes through the Scaffold rather than `Navigator.pop`: after a resize
+  /// to the rail and back, Scaffold restores the drawer open without its
+  /// local history entry, and a pop activated without a pointer (keyboard,
+  /// TalkBack) would then remove the HomePage route itself.
+  void _onDrawerItemTap(AppMenuItem item) {
+    _scaffoldKey.currentState?.closeDrawer();
+    unawaited(activateMenuItem(context, ref, item));
   }
 
   Widget _destinationIcon(
@@ -122,7 +149,6 @@ class _AppShellState extends ConsumerState<AppShell> {
 
     final body = SafeArea(
       left: !showRail,
-      bottom: showRail,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
@@ -133,7 +159,6 @@ class _AppShellState extends ConsumerState<AppShell> {
                 DirectionalFocusIntent: _ShellBodyDirectionalFocusAction(
                   bodyScopeNode: _bodyFocusScopeNode,
                   allowParentLeft: showRail,
-                  allowParentDown: !showRail,
                 ),
               },
               child: FocusTraversalGroup(
@@ -162,35 +187,15 @@ class _AppShellState extends ConsumerState<AppShell> {
     return FocusTraversalGroup(
       policy: OrderedTraversalPolicy(),
       child: Scaffold(
-        bottomNavigationBar: showRail
+        key: _scaffoldKey,
+        drawer: showRail
             ? null
-            : FocusTraversalOrder(
-                order: const NumericFocusOrder(0),
-                child: NavigationBar(
-                  key: const Key('app-shell-navigation-bar'),
-                  backgroundColor: context.colors.card,
-                  selectedIndex: destination.index,
-                  onDestinationSelected: _selectDestination,
-                  destinations: [
-                    for (final item in AppDestination.values)
-                      NavigationDestination(
-                        icon: _destinationIcon(
-                          item,
-                          selected: false,
-                          savedCount: savedCount,
-                          playlistCount: playlistCount,
-                          showTooltip: false,
-                        ),
-                        selectedIcon: _destinationIcon(
-                          item,
-                          selected: true,
-                          savedCount: savedCount,
-                          playlistCount: playlistCount,
-                          showTooltip: false,
-                        ),
-                        label: item.label,
-                      ),
-                  ],
+            : Drawer(
+                key: const Key('app-shell-drawer'),
+                backgroundColor: context.colors.background,
+                child: AppMenuList(
+                  expanded: true,
+                  onItemTap: _onDrawerItemTap,
                 ),
               ),
         body: DecoratedBox(
@@ -258,18 +263,15 @@ class _AppShellState extends ConsumerState<AppShell> {
 
 /// Keeps vertical arrow traversal inside the destination body when the rail is
 /// on the left (preventing ArrowUp at the top row from jumping sideways into the
-/// rail), while still allowing ArrowLeft to enter the rail or ArrowDown to
-/// enter the compact bottom bar.
+/// rail), while still allowing ArrowLeft to enter the rail.
 class _ShellBodyDirectionalFocusAction extends Action<DirectionalFocusIntent> {
   _ShellBodyDirectionalFocusAction({
     required this.bodyScopeNode,
     required this.allowParentLeft,
-    required this.allowParentDown,
   });
 
   final FocusScopeNode bodyScopeNode;
   final bool allowParentLeft;
-  final bool allowParentDown;
 
   @override
   void invoke(DirectionalFocusIntent intent) {
@@ -278,8 +280,7 @@ class _ShellBodyDirectionalFocusAction extends Action<DirectionalFocusIntent> {
     if (current.focusInDirection(intent.direction)) return;
 
     final canCrossToShellChrome =
-        (intent.direction == TraversalDirection.left && allowParentLeft) ||
-            (intent.direction == TraversalDirection.down && allowParentDown);
+        intent.direction == TraversalDirection.left && allowParentLeft;
     if (!canCrossToShellChrome) return;
 
     bodyScopeNode.directionalTraversalEdgeBehavior =

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
 import 'package:tiwee/gen/assets.gen.dart';
+import 'package:tiwee/presentation/shell/shell_menu_button.dart';
 import 'package:tiwee/presentation/widgets/channel_grid.dart';
 import 'package:tiwee/presentation/widgets/error_view.dart';
 
@@ -23,7 +24,9 @@ class SavedChannelsPage extends ConsumerWidget {
           padding: EdgeInsets.fromLTRB(embedded ? 16 : 4, 8, 4, 8),
           child: Row(
             children: [
-              if (!embedded)
+              if (embedded)
+                const ShellMenuButton()
+              else
                 IconButton(
                   onPressed: () => Navigator.of(context).maybePop(),
                   icon: const Icon(Icons.arrow_back),

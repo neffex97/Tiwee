@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -67,6 +68,54 @@ Future<void> pumpApp(
     ),
   );
   await tester.pump(const Duration(milliseconds: 400));
+}
+
+const Key _shellMenuButtonKey = Key('shell-menu-button');
+const Key _shellDrawerKey = Key('app-shell-drawer');
+const Key _shellRailKey = Key('app-shell-navigation-rail');
+
+/// Opens the shell's modal drawer by tapping the hamburger, then settles.
+///
+/// Does nothing when the drawer is already open or the window has no drawer
+/// (no hamburger is shown, as in rail mode).
+Future<void> openShellMenu(WidgetTester tester) async {
+  if (find.byKey(_shellDrawerKey).evaluate().isNotEmpty) return;
+  final button = find.byKey(_shellMenuButtonKey).hitTestable();
+  if (button.evaluate().isEmpty) return;
+  await tester.tap(button.first);
+  await tester.pumpAndSettle();
+}
+
+/// Taps the shell menu entry labelled [label]: inside the modal drawer
+/// (opening it first) when the window has one, otherwise on the rail.
+///
+/// Does not pump after the tap, so callers control the frames that follow.
+Future<void> tapShellMenuItem(WidgetTester tester, String label) async {
+  await openShellMenu(tester);
+  final drawer = find.byKey(_shellDrawerKey);
+  final host =
+      drawer.evaluate().isNotEmpty ? drawer : find.byKey(_shellRailKey);
+  await tester.tap(find.descendant(of: host, matching: find.text(label)));
+}
+
+/// Captures platform-channel calls (such as `SystemNavigator.pop`) for the
+/// rest of the test instead of sending them to the engine.
+List<MethodCall> recordPlatformCalls(WidgetTester tester) {
+  final platformCalls = <MethodCall>[];
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    SystemChannels.platform,
+    (call) async {
+      platformCalls.add(call);
+      return null;
+    },
+  );
+  addTearDown(
+    () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      null,
+    ),
+  );
+  return platformCalls;
 }
 
 /// Controllable remote data source for playlist repository and provider tests.
