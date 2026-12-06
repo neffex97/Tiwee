@@ -15,6 +15,21 @@ const double kSideMenuExpandedWidth = 256;
 
 const Duration _kExpandDuration = Duration(milliseconds: 150);
 
+/// Lets the shell tell the [AppSideMenu] that focus has just crossed into it
+/// from the content (ArrowLeft at the content's left edge).
+class AppSideMenuController {
+  VoidCallback? _onEnteredFromContent;
+
+  /// Call after focus was moved from the content into the menu. Moves it on
+  /// to the entry that had it last, or the current destination's entry.
+  ///
+  /// Runs after the pending focus change has been applied; does nothing if
+  /// focus did not end up inside the menu.
+  void enteredFromContent() {
+    scheduleMicrotask(() => _onEnteredFromContent?.call());
+  }
+}
+
 /// Permanent, collapsible left menu for tablets, desktop windows and TV.
 ///
 /// Collapsed it is a [kSideMenuCollapsedWidth] column of icons. It expands to
@@ -24,7 +39,10 @@ const Duration _kExpandDuration = Duration(milliseconds: 150);
 /// content. The host lays it over a slot of the collapsed width, so expanding
 /// never moves or resizes the page next to it.
 class AppSideMenu extends ConsumerStatefulWidget {
-  const AppSideMenu({required this.onItemTap, super.key});
+  const AppSideMenu({required this.onItemTap, this.controller, super.key});
+
+  /// Lets the host report that focus entered from the content.
+  final AppSideMenuController? controller;
 
   /// Called with the chosen item; the host performs it.
   final ValueChanged<AppMenuItem> onItemTap;
@@ -57,10 +75,21 @@ class _AppSideMenuState extends ConsumerState<AppSideMenu> {
   void initState() {
     super.initState();
     FocusManager.instance.addHighlightModeListener(_handleHighlightMode);
+    widget.controller?._onEnteredFromContent = _handleEnteredFromContent;
+  }
+
+  @override
+  void didUpdateWidget(AppSideMenu oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller?._onEnteredFromContent = null;
+      widget.controller?._onEnteredFromContent = _handleEnteredFromContent;
+    }
   }
 
   @override
   void dispose() {
+    widget.controller?._onEnteredFromContent = null;
     FocusManager.instance.removeHighlightModeListener(_handleHighlightMode);
     _scopeNode.dispose();
     super.dispose();
@@ -74,23 +103,21 @@ class _AppSideMenuState extends ConsumerState<AppSideMenu> {
 
   void _handleFocusChange(bool focused) {
     if (focused == _focusInside) return;
-    if (focused) {
-      _focusEntryOnEnter();
-    } else {
-      _lastEntry = _scopeNode.focusedChild;
-    }
+    if (!focused) _lastEntry = _scopeNode.focusedChild;
     setState(() => _focusInside = focused);
   }
 
-  /// Moves focus that just entered the menu to the entry that had it last
-  /// (unless the destination changed since), or else to the current
-  /// destination's entry.
+  /// Moves focus that just crossed into the menu with ArrowLeft to the entry
+  /// that had it last (unless the destination changed since), or else to the
+  /// current destination's entry.
   ///
   /// Left from the content would otherwise land on whichever entry is level
-  /// with the focused card, often an action such as Add playlist. Focus
-  /// given back after a dialog or page closes is already on the remembered
-  /// entry, so it stays.
-  void _focusEntryOnEnter() {
+  /// with the focused card, often an action such as Add playlist. Only that
+  /// crossing is redirected: Tab and Shift+Tab enter at the first and last
+  /// entry and walk the menu in order, and focus given back after a dialog
+  /// or page closes is already on the remembered entry.
+  void _handleEnteredFromContent() {
+    if (!mounted || !_scopeNode.hasFocus) return;
     final entries = _scopeNode.traversalDescendants.toList();
     final remembered = _lastEntry;
     final target = remembered != null && entries.contains(remembered)
@@ -131,40 +158,46 @@ class _AppSideMenuState extends ConsumerState<AppSideMenu> {
     final width = expanded ? kSideMenuExpandedWidth : kSideMenuCollapsedWidth;
     final background = context.colors.background;
 
-    return MouseRegion(
-      onEnter: (event) {
-        if (event.kind == PointerDeviceKind.mouse) _handleHover(true);
-      },
-      onExit: (_) => _handleHover(false),
-      child: FocusScope.withExternalFocusNode(
-        focusScopeNode: _scopeNode,
-        onFocusChange: _handleFocusChange,
-        child: AnimatedContainer(
-          duration: _kExpandDuration,
-          curve: Curves.easeOutCubic,
-          width: width,
-          clipBehavior: Clip.hardEdge,
-          decoration: BoxDecoration(
-            // Transparent at rest, like the old rail, so the page gradient
-            // shows; opaque with a shadow while it covers the content.
-            color: expanded ? background : background.withAlpha(0),
-            boxShadow: expanded
-                ? const [BoxShadow(color: Colors.black54, blurRadius: 16)]
-                : const [],
-          ),
-          // The list is laid out at its final width and clipped while the
-          // panel animates, so labels do not reflow mid-animation. The
-          // widget tree is the same in both states: a rebuild must not
-          // recreate the tiles, or the focused one would lose focus.
-          child: OverflowBox(
-            alignment: AlignmentDirectional.centerStart,
-            minWidth: width,
-            maxWidth: width,
-            child: Material(
-              type: MaterialType.transparency,
-              child: AppMenuList(
-                expanded: expanded,
-                onItemTap: widget.onItemTap,
+    return TapRegion(
+      // A mouse click does not leave keyboard mode, so without this a click
+      // on the content would keep the panel open over it for as long as
+      // focus stays in the menu.
+      onTapOutside: (_) => _scopeNode.unfocus(),
+      child: MouseRegion(
+        onEnter: (event) {
+          if (event.kind == PointerDeviceKind.mouse) _handleHover(true);
+        },
+        onExit: (_) => _handleHover(false),
+        child: FocusScope.withExternalFocusNode(
+          focusScopeNode: _scopeNode,
+          onFocusChange: _handleFocusChange,
+          child: AnimatedContainer(
+            duration: _kExpandDuration,
+            curve: Curves.easeOutCubic,
+            width: width,
+            clipBehavior: Clip.hardEdge,
+            decoration: BoxDecoration(
+              // Transparent at rest, like the old rail, so the page gradient
+              // shows; opaque with a shadow while it covers the content.
+              color: expanded ? background : background.withAlpha(0),
+              boxShadow: expanded
+                  ? const [BoxShadow(color: Colors.black54, blurRadius: 16)]
+                  : const [],
+            ),
+            // The list is laid out at its final width and clipped while the
+            // panel animates, so labels do not reflow mid-animation. The
+            // widget tree is the same in both states: a rebuild must not
+            // recreate the tiles, or the focused one would lose focus.
+            child: OverflowBox(
+              alignment: AlignmentDirectional.centerStart,
+              minWidth: width,
+              maxWidth: width,
+              child: Material(
+                type: MaterialType.transparency,
+                child: AppMenuList(
+                  expanded: expanded,
+                  onItemTap: widget.onItemTap,
+                ),
               ),
             ),
           ),

@@ -930,7 +930,7 @@ void main() {
       (tester) async {
         await pumpHome(tester, size: const Size(1280, 720));
 
-        // Tab from the rail into the first Menu FocusableTile.
+        // Tab through the side menu into the first Menu FocusableTile.
         final firstTileFinder = find.byType(FocusableTile).first;
         final firstTileFocus = Focus.of(
           tester.element(

@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 /// Hamburger that opens the enclosing [Scaffold]'s drawer.
 ///
 /// Renders nothing unless the nearest [Scaffold] has a drawer, so pages pushed
-/// on top of the shell (they bring their own Scaffold) and the rail layout
-/// never show it.
+/// on top of the shell (they bring their own Scaffold) and the side-menu
+/// layout never show it.
 class ShellMenuButton extends StatelessWidget {
   const ShellMenuButton({super.key});
 
@@ -12,7 +12,7 @@ class ShellMenuButton extends StatelessWidget {
   ///
   /// Same answer as `Scaffold.maybeOf(context)?.hasDrawer == true`, but it
   /// registers [context] for updates, so const parents still rebuild when the
-  /// window switches between the drawer and rail layouts.
+  /// window switches between the drawer and side-menu layouts.
   static bool isShown(BuildContext context) => Scaffold.hasDrawer(context);
 
   @override

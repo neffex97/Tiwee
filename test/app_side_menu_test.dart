@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tiwee/core/providers.dart';
+import 'package:tiwee/core/utils/sleep_timer.dart';
 import 'package:tiwee/domain/entities/category_entity.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/domain/entities/country_entity.dart';
@@ -194,6 +195,42 @@ String? _focusedMenuItem(WidgetTester tester) {
     if (tile.evaluate().isNotEmpty && _focusIsInside(tile)) return item;
   }
   return null;
+}
+
+const List<String> _menuItemNames = [
+  'home',
+  'saved',
+  'playlists',
+  'addPlaylist',
+  'parental',
+  'sleepTimer',
+  'settings',
+];
+
+/// Presses Tab (or Shift+Tab) until the menu holds focus, then keeps going
+/// and returns the entries visited, in order, until focus leaves the menu.
+Future<List<String>> _traverseMenuByTab(
+  WidgetTester tester, {
+  required bool reverse,
+}) async {
+  Future<void> press() async {
+    if (reverse) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    if (reverse) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+  }
+
+  var steps = 0;
+  while (_focusedMenuItem(tester) == null && steps < 40) {
+    await press();
+    steps++;
+  }
+  final visited = <String>[];
+  while (_focusedMenuItem(tester) != null && visited.length < 12) {
+    visited.add(_focusedMenuItem(tester)!);
+    await press();
+  }
+  return visited;
 }
 
 void main() {
@@ -588,6 +625,130 @@ void main() {
         expect(_menuWidth(tester), 72);
       },
     );
+
+    for (final (destination, name) in const [
+      (AppDestination.settings, 'Settings'),
+      (AppDestination.saved, 'Saved'),
+    ]) {
+      for (final reverse in const [false, true]) {
+        testWidgets(
+          '${reverse ? 'Shift+Tab' : 'Tab'} visits all seven entries in order with $name selected',
+          (tester) async {
+            // A saved channel gives the Saved page something to focus.
+            await _pumpHome(
+              tester,
+              preferences: await mockPreferences({
+                'favourite_channel_ids': ['Alpha'],
+              }),
+            );
+            ProviderScope.containerOf(
+              tester.element(find.byType(HomePage)),
+            ).read(appDestinationProvider.notifier).select(destination);
+            await tester.pumpAndSettle();
+
+            final visited = await _traverseMenuByTab(tester, reverse: reverse);
+
+            expect(
+              visited,
+              reverse ? _menuItemNames.reversed.toList() : _menuItemNames,
+            );
+            expect(tester.takeException(), isNull);
+          },
+        );
+      }
+    }
+
+    testWidgets('a mouse click on the content collapses a focused menu', (
+      tester,
+    ) async {
+      await _pumpHome(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      expect(_focusedMenuItem(tester), 'home');
+      expect(_menuWidth(tester), 256);
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      const emptyContent = Offset(1270, 715);
+      await mouse.addPointer(location: emptyContent);
+      await mouse.down(emptyContent);
+      await mouse.up();
+      await tester.pumpAndSettle();
+
+      expect(_focusIsInside(find.byKey(_sideMenu)), isFalse);
+      expect(_menuWidth(tester), 72);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a mouse click on a menu entry does not collapse it', (
+      tester,
+    ) async {
+      await _pumpHome(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: const Offset(900, 360));
+      await mouse.moveTo(tester.getCenter(_menuItem('saved')));
+      await tester.pumpAndSettle();
+      expect(_menuWidth(tester), 256);
+
+      await mouse.down(tester.getCenter(_menuItem('saved')));
+      await mouse.up();
+      await tester.pumpAndSettle();
+
+      expect(_destination(tester), AppDestination.saved);
+      expect(_menuWidth(tester), 256);
+    });
+
+    testWidgets(
+      'long-pressing a collapsed entry away from its icon shows the label',
+      (tester) async {
+        await _pumpHome(tester);
+        expect(find.text('Saved'), findsNothing);
+
+        final tile = tester.getRect(_menuItem('saved'));
+        // Right of the 24 px icon, in the tile's trailing padding.
+        await tester.longPressAt(Offset(tile.right - 8, tile.center.dy));
+        await tester.pumpAndSettle();
+
+        // The tooltip text (it lives in the overlay, collapsed menu has no
+        // label of its own).
+        expect(find.text('Saved'), findsOneWidget);
+        expect(_menuWidth(tester), 72);
+        expect(_destination(tester), AppDestination.home);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('Sleep timer sheet at 960x540 keeps Turn off tappable', (
+      tester,
+    ) async {
+      await _pumpHome(tester, size: const Size(960, 540));
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(HomePage)),
+      );
+      container
+          .read(sleepTimerProvider.notifier)
+          .start(const Duration(minutes: 5));
+
+      await tester.tap(_menuItem('sleepTimer'));
+      await tester.pumpAndSettle();
+      expect(find.text('Stop playback after'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      final sheet = find.byType(BottomSheet);
+      await tester.scrollUntilVisible(
+        find.text('Turn off'),
+        50,
+        scrollable: find.descendant(
+          of: sheet,
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(find.text('Turn off').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('Turn off'));
+      await tester.pumpAndSettle();
+      expect(container.read(sleepTimerProvider).isActive, isFalse);
+    });
 
     testWidgets(
       'resizing to the phone layout removes the menu and keeps the destination',

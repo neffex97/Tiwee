@@ -45,6 +45,8 @@ class _AppShellState extends ConsumerState<AppShell> {
     traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
   );
 
+  final AppSideMenuController _sideMenuController = AppSideMenuController();
+
   GlobalKey<ScaffoldState> get _scaffoldKey =>
       widget.scaffoldKey ?? _ownScaffoldKey;
 
@@ -152,6 +154,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 DirectionalFocusIntent: _ShellBodyDirectionalFocusAction(
                   bodyScopeNode: _bodyFocusScopeNode,
                   allowParentLeft: showSideMenu,
+                  onEnteredShellChrome: _sideMenuController.enteredFromContent,
                 ),
               },
               child: FocusTraversalGroup(
@@ -246,6 +249,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                               right: false,
                               child: AppSideMenu(
                                 key: const Key('app-shell-side-menu'),
+                                controller: _sideMenuController,
                                 onItemTap: _onSideMenuItemTap,
                               ),
                             ),
@@ -270,10 +274,14 @@ class _ShellBodyDirectionalFocusAction extends Action<DirectionalFocusIntent> {
   _ShellBodyDirectionalFocusAction({
     required this.bodyScopeNode,
     required this.allowParentLeft,
+    required this.onEnteredShellChrome,
   });
 
   final FocusScopeNode bodyScopeNode;
   final bool allowParentLeft;
+
+  /// Called after ArrowLeft moved focus out of the body.
+  final VoidCallback onEnteredShellChrome;
 
   @override
   void invoke(DirectionalFocusIntent intent) {
@@ -287,12 +295,14 @@ class _ShellBodyDirectionalFocusAction extends Action<DirectionalFocusIntent> {
 
     bodyScopeNode.directionalTraversalEdgeBehavior =
         TraversalEdgeBehavior.parentScope;
+    var crossed = false;
     try {
-      current.focusInDirection(intent.direction);
+      crossed = current.focusInDirection(intent.direction);
     } finally {
       bodyScopeNode.directionalTraversalEdgeBehavior =
           TraversalEdgeBehavior.stop;
     }
+    if (crossed) onEnteredShellChrome();
   }
 }
 

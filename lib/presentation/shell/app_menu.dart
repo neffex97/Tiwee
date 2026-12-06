@@ -134,7 +134,7 @@ Future<void> activateMenuItem(
 ///
 /// When [expanded] is false only icons are shown, each with a tooltip and
 /// semantics label.
-class AppMenuList extends ConsumerWidget {
+class AppMenuList extends ConsumerStatefulWidget {
   const AppMenuList({
     required this.expanded,
     required this.onItemTap,
@@ -145,7 +145,20 @@ class AppMenuList extends ConsumerWidget {
   final ValueChanged<AppMenuItem> onItemTap;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AppMenuList> createState() => _AppMenuListState();
+}
+
+class _AppMenuListState extends ConsumerState<AppMenuList> {
+  /// One per entry, so a long press anywhere on a collapsed tile can show
+  /// the label tooltip that otherwise only the 24 px icon would trigger.
+  final Map<AppMenuItem, GlobalKey<TooltipState>> _tooltipKeys = {
+    for (final item in AppMenuItem.values) item: GlobalKey<TooltipState>(),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final expanded = widget.expanded;
+    final onItemTap = widget.onItemTap;
     final current = ref.watch(appDestinationProvider);
     final savedCount = ref.watch(favouritesProvider.select((s) => s.length));
     final playlistCount = ref.watch(
@@ -181,12 +194,17 @@ class AppMenuList extends ConsumerWidget {
           leading: expanded
               ? badged
               : Tooltip(
+                  key: _tooltipKeys[item],
                   message: item.label,
                   excludeFromSemantics: true,
                   child: badged,
                 ),
           title: expanded ? Text(item.label) : null,
           onTap: () => onItemTap(item),
+          // Touch has no hover: a long press on any part of a collapsed tile
+          // shows its label. Expanded, there is no tooltip to show.
+          onLongPress: () =>
+              _tooltipKeys[item]?.currentState?.ensureTooltipVisible(),
         ),
       );
     }
