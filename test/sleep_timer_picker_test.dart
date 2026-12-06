@@ -6,12 +6,13 @@ import 'package:tiwee/presentation/widgets/setting/sleep_timer_picker.dart';
 
 import 'helpers.dart';
 
-Future<ProviderContainer> _pumpPickerButton(WidgetTester tester) async {
+Future<ProviderContainer> _pumpPickerButton(
+  WidgetTester tester, {
+  Size surfaceSize = const Size(800, 1200),
+}) async {
   await pumpApp(
     tester,
-    // The sheet caps at 9/16 of the height and its six rows need more than
-    // the default 800x600 surface gives it, which would overflow.
-    surfaceSize: const Size(800, 1200),
+    surfaceSize: surfaceSize,
     Consumer(
       builder: (context, ref, _) => TextButton(
         onPressed: () => showSleepTimerPicker(context, ref),
@@ -75,4 +76,49 @@ void main() {
     expect(container.read(sleepTimerProvider).isActive, isFalse);
     expect(find.text('Sleep timer off'), findsOneWidget);
   });
+
+  for (final size in const [Size(874, 402), Size(960, 540)]) {
+    testWidgets('on a short $size window every row is reachable', (
+      tester,
+    ) async {
+      final container = await _pumpPickerButton(tester, surfaceSize: size);
+      container
+          .read(sleepTimerProvider.notifier)
+          .start(const Duration(minutes: 5));
+
+      await tester.tap(find.text('open picker'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final sheet = find.byType(BottomSheet);
+      expect(sheet, findsOneWidget);
+      final turnOff = find.text('Turn off');
+      final scrollable = find.descendant(
+        of: sheet,
+        matching: find.byType(Scrollable),
+      );
+      expect(scrollable, findsOneWidget);
+
+      for (final label in const ['15 minutes', '30 minutes', '45 minutes']) {
+        await tester.scrollUntilVisible(
+          find.text(label),
+          -50,
+          scrollable: scrollable,
+        );
+        expect(find.text(label).hitTestable(), findsOneWidget, reason: label);
+      }
+      await tester.scrollUntilVisible(turnOff, 50, scrollable: scrollable);
+      expect(turnOff.hitTestable(), findsOneWidget);
+      // Rows stay inside the sheet.
+      expect(
+        tester.getRect(turnOff).bottom,
+        lessThanOrEqualTo(tester.getRect(sheet).bottom),
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(turnOff);
+      await tester.pumpAndSettle();
+      expect(container.read(sleepTimerProvider).isActive, isFalse);
+    });
+  }
 }

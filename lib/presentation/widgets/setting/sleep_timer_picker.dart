@@ -20,36 +20,43 @@ Future<void> showSleepTimerPicker(BuildContext context, WidgetRef ref) async {
   final choice = await showModalBottomSheet<Duration>(
     context: context,
     backgroundColor: kGray,
+    // Without this the sheet is capped at 9/16 of the window height, which
+    // clips the rows (and "Turn off") on landscape phones and TVs. The rows
+    // scroll when even the full height is too short.
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (context) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Text(
-              'Stop playback after',
-              style: TextStyle(color: Colors.white, fontSize: 18),
-            ),
-          ),
-          for (final duration in _choices)
-            ListTile(
-              title: Text(
-                _label(duration),
-                style: const TextStyle(color: Colors.white70),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'Stop playback after',
+                style: TextStyle(color: Colors.white, fontSize: 18),
               ),
-              onTap: () => Navigator.pop(context, duration),
             ),
-          if (isActive)
-            ListTile(
-              leading: const Icon(Icons.close, color: Colors.redAccent),
-              title: const Text(
-                'Turn off',
-                style: TextStyle(color: Colors.redAccent),
+            for (final duration in _choices)
+              ListTile(
+                title: Text(
+                  _label(duration),
+                  style: const TextStyle(color: Colors.white70),
+                ),
+                onTap: () => Navigator.pop(context, duration),
               ),
-              onTap: () => Navigator.pop(context, Duration.zero),
-            ),
-          const SizedBox(height: 8),
-        ],
+            if (isActive)
+              ListTile(
+                leading: const Icon(Icons.close, color: Colors.redAccent),
+                title: const Text(
+                  'Turn off',
+                  style: TextStyle(color: Colors.redAccent),
+                ),
+                onTap: () => Navigator.pop(context, Duration.zero),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
     ),
   );
