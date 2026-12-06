@@ -96,7 +96,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               child: IgnorePointer(child: previous),
             ),
           ),
-        if (currentChild != null) currentChild,
+        ?currentChild,
       ],
     );
   }

@@ -529,7 +529,7 @@ final playlistChannelsProvider =
   // Playlist errors are surfaced to the UI immediately for manual retry rather
   // than hammering a potentially credentialed/broken URL with Riverpod's
   // default 10-attempt backoff.
-  retry: (_, __) => null,
+  retry: (_, _) => null,
 );
 
 /// Cache-only live channels of a playlist, used exclusively by favourites.
@@ -538,7 +538,7 @@ final cachedPlaylistChannelsProvider =
   (ref, playlistId) {
     return _loadPlaylistChannels(ref, playlistId, allowDownload: false);
   },
-  retry: (_, __) => null,
+  retry: (_, _) => null,
 );
 
 // ============================================================================

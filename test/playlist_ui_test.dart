@@ -1326,7 +1326,7 @@ void main() {
       setViewSize(tester, size);
       final prefs = await mockPreferences();
       final container = ProviderContainer(
-        retry: (_, __) => null,
+        retry: (_, _) => null,
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
           channelRepositoryProvider.overrideWithValue(
@@ -1478,7 +1478,7 @@ void main() {
       final prefs = await mockPreferences();
       await tester.pumpWidget(
         ProviderScope(
-          retry: (_, __) => null,
+          retry: (_, _) => null,
           overrides: [
             sharedPreferencesProvider.overrideWithValue(prefs),
             channelRepositoryProvider

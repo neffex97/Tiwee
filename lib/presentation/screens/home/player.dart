@@ -1,4 +1,6 @@
-import 'package:better_player_plus/better_player_plus.dart';
+import 'dart:async';
+
+import 'package:better_player/better_player.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,11 +14,7 @@ import 'package:tiwee/gen/assets.gen.dart';
 /// stream the channel has (best quality first) and falls through to the next
 /// one when a source fails, instead of leaving the user on a spinner.
 class Player extends ConsumerStatefulWidget {
-  const Player({
-    required this.title,
-    required this.streams,
-    super.key,
-  });
+  const Player({required this.title, required this.streams, super.key});
 
   final String title;
   final List<StreamEntity> streams;
@@ -26,50 +24,75 @@ class Player extends ConsumerStatefulWidget {
 }
 
 class _PlayerState extends ConsumerState<Player> {
-  late final BetterPlayerController _controller;
-  int _sourceIndex = 0;
-  bool _switchingSource = false;
+  late BetterPlayerController _controller;
+  late void Function(PlayerEvent) _controllerListener;
+  int _attempt = 0;
   bool _exhausted = false;
+  bool _inInitState = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = BetterPlayerController(
-      BetterPlayerConfiguration(
-        autoPlay: true,
-        fit: BoxFit.contain,
-        allowedScreenSleep: false,
-        autoDetectFullscreenDeviceOrientation: true,
-        errorBuilder: (context, message) => _PlaybackMessage(
-          title: widget.title,
-          message: message,
-        ),
-        controlsConfiguration: BetterPlayerControlsConfiguration(
-          // Live TV has no timeline to scrub or duration to show.
-          enableProgressBar: false,
-          enableProgressText: false,
-          enableSkips: false,
-          enablePlaybackSpeed: false,
-          loadingWidget: SizedBox(
-            width: 100,
-            child: Assets.animation.spinner.lottie(
-              width: 60,
-              repeat: true,
-              reverse: true,
-            ),
+    _inInitState = true;
+    unawaited(_startAttempt(0));
+    _inInitState = false;
+  }
+
+  PlayerConfiguration _configuration() {
+    return PlayerConfiguration(
+      autoPlay: true,
+      fit: BoxFit.contain,
+      allowedScreenSleep: false,
+      autoDetectFullscreenDeviceOrientation: true,
+      playerLogConfiguration: const PlayerLoggerConfiguration(
+        logLevel: PlayerLogLevel.none,
+      ),
+      errorBuilder: (context, message) =>
+          _PlaybackMessage(title: widget.title, message: message),
+      controlsConfiguration: PlayerControlsConfiguration(
+        // Live TV has no timeline to scrub or duration to show.
+        enableProgressBar: false,
+        enableProgressText: false,
+        enableSkips: false,
+        enablePlaybackSpeed: false,
+        loadingWidget: SizedBox(
+          width: 100,
+          child: Assets.animation.spinner.lottie(
+            width: 60,
+            repeat: true,
+            reverse: true,
           ),
         ),
       ),
-      betterPlayerDataSource: _dataSourceAt(0),
-    )..addEventsListener(_onPlayerEvent);
+    );
   }
 
-  BetterPlayerDataSource _dataSourceAt(int index) {
+  Future<void> _startAttempt(int sourceIndex) async {
+    final attempt = _attempt;
+    void listener(PlayerEvent event) => _onPlayerEvent(attempt, event);
+    final controller = BetterPlayerController(_configuration())
+      ..addEventsListener(listener);
+    _controller = controller;
+    _controllerListener = listener;
+
+    try {
+      await controller.setupDataSource(_dataSourceAt(sourceIndex));
+    } catch (error) {
+      debugPrint(
+        'Tiwee: source setup failed for ${widget.title} '
+        '(attempt ${sourceIndex + 1}/${widget.streams.length}): '
+        '${error.runtimeType}',
+      );
+      _handleAttemptFailure(attempt);
+    }
+  }
+
+  PlayerDataSource _dataSourceAt(int index) {
     final stream = widget.streams[index];
     final headers = stream.headers;
 
-    return BetterPlayerDataSource(
-      BetterPlayerDataSourceType.network,
+    return PlayerDataSource(
+      DataSourceType.network,
       stream.url,
       // Marking the source as live keeps the player from trying to buffer a
       // duration or restore a playback position.
@@ -80,38 +103,53 @@ class _PlayerState extends ConsumerState<Player> {
     );
   }
 
-  void _onPlayerEvent(BetterPlayerEvent event) {
-    if (event.betterPlayerEventType == BetterPlayerEventType.exception) {
-      _playNextSource();
+  void _onPlayerEvent(int attempt, PlayerEvent event) {
+    if (attempt != _attempt || !mounted) return;
+    if (event.betterPlayerEventType == PlayerEventType.exception) {
+      _handleAttemptFailure(attempt);
     }
   }
 
-  Future<void> _playNextSource() async {
-    // A dying source can emit several exceptions; only advance once per source.
-    if (_switchingSource) return;
+  void _handleAttemptFailure(int failedAttempt) {
+    if (!mounted || failedAttempt != _attempt) return;
 
-    final next = _sourceIndex + 1;
-    if (next >= widget.streams.length) {
-      if (mounted) setState(() => _exhausted = true);
+    // Bump _attempt before detaching/disposing so duplicate or late events from
+    // the dying controller are ignored while _postEvent finishes iterating.
+    _attempt++;
+    final oldController = _controller;
+    final oldListener = _controllerListener;
+    unawaited(
+      Future.microtask(() {
+        oldController
+          ..removeEventsListener(oldListener)
+          ..dispose();
+      }),
+    );
+
+    final nextIndex = failedAttempt + 1;
+    if (nextIndex >= widget.streams.length) {
+      if (_inInitState) {
+        _exhausted = true;
+      } else {
+        setState(() => _exhausted = true);
+      }
       return;
     }
 
-    _switchingSource = true;
-    _sourceIndex = next;
-    debugPrint('Tiwee: source failed, trying ${next + 1}/'
-        '${widget.streams.length} for ${widget.title}');
-
-    try {
-      await _controller.setupDataSource(_dataSourceAt(next));
-    } finally {
-      _switchingSource = false;
+    debugPrint(
+      'Tiwee: source failed, trying ${nextIndex + 1}/'
+      '${widget.streams.length} for ${widget.title}',
+    );
+    unawaited(_startAttempt(nextIndex));
+    if (!_inInitState && mounted) {
+      setState(() {});
     }
   }
 
   @override
   void dispose() {
     _controller
-      ..removeEventsListener(_onPlayerEvent)
+      ..removeEventsListener(_controllerListener)
       ..dispose();
     // Fullscreen may have locked the device to landscape.
     SystemChrome.setPreferredOrientations(DeviceOrientation.values);
@@ -125,7 +163,9 @@ class _PlayerState extends ConsumerState<Player> {
     ref.listen<int>(sleepTimerExpiredProvider, (previous, next) {
       if (previous == next || !mounted) return;
 
-      _controller.pause();
+      if (!_exhausted && _controller.isEngineReady) {
+        unawaited(_controller.pause());
+      }
       Navigator.of(context).maybePop();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Sleep timer ended playback')),
@@ -144,9 +184,12 @@ class _PlayerState extends ConsumerState<Player> {
                       message: widget.streams.length == 1
                           ? 'The only source for this channel is offline.'
                           : 'All ${widget.streams.length} sources for this '
-                              'channel are offline.',
+                                'channel are offline.',
                     )
-                  : BetterPlayer(controller: _controller),
+                  : BetterPlayer(
+                      key: ValueKey(_attempt),
+                      controller: _controller,
+                    ),
             ),
             Positioned(
               top: 4,

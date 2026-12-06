@@ -1,0 +1,638 @@
+import 'dart:async';
+
+import 'package:better_player/better_player.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tiwee/core/utils/sleep_timer.dart';
+import 'package:tiwee/domain/entities/channel_entity.dart';
+import 'package:tiwee/presentation/screens/home/player.dart';
+
+class _FakeBetterPlayerPlatform extends BetterPlayerPlatform {
+  final Map<int, StreamController<VideoEvent>> _controllers = {};
+  final List<DataSource> dataSources = [];
+  final Set<String> failingSetupUris = {};
+  final Set<String> syncFailingSetupUris = {};
+  final Map<String, Completer<void>> pendingSetupCompleters = {};
+  final Map<int, int> disposeCountsByTexture = {};
+  final List<int> pausedTextureIds = [];
+  int _nextTextureId = 1;
+
+  int createCount = 0;
+  int playCount = 0;
+  int pauseCount = 0;
+  int disposeCount = 0;
+
+  @override
+  Future<int?> create({BufferingConfiguration? bufferingConfiguration}) async {
+    createCount++;
+    final id = _nextTextureId++;
+    _controllers[id] = StreamController<VideoEvent>.broadcast();
+    return id;
+  }
+
+  @override
+  Future<void> setDataSource(int? textureId, DataSource dataSource) async {
+    dataSources.add(dataSource);
+    final uri = dataSource.uri;
+    if (uri != null) {
+      final pending = pendingSetupCompleters.remove(uri);
+      if (pending != null) {
+        await pending.future;
+      }
+      if (syncFailingSetupUris.contains(uri)) {
+        if (textureId != null) {
+          emitError(
+            textureId,
+            PlatformException(
+              code: 'ERR',
+              message: 'sync setup failed for $uri',
+            ),
+          );
+        }
+        return;
+      }
+      if (failingSetupUris.contains(uri)) {
+        scheduleMicrotask(() {
+          if (textureId != null) {
+            emitError(
+              textureId,
+              PlatformException(code: 'ERR', message: 'setup failed for $uri'),
+            );
+          }
+        });
+      }
+    }
+  }
+
+  @override
+  Stream<VideoEvent> videoEventsFor(int? textureId) =>
+      _controllers[textureId]?.stream ?? const Stream.empty();
+
+  void emitInitialized(
+    int textureId, {
+    Duration duration = const Duration(seconds: 10),
+    Size size = const Size(1280, 720),
+  }) {
+    _controllers[textureId]?.add(
+      VideoEvent(
+        eventType: VideoEventType.initialized,
+        key: null,
+        duration: duration,
+        size: size,
+      ),
+    );
+  }
+
+  void emitError(int textureId, Object error) {
+    _controllers[textureId]?.addError(error);
+  }
+
+  @override
+  Future<void> setLooping(int? textureId, bool looping) async {}
+
+  @override
+  Future<void> play(int? textureId) async {
+    playCount++;
+  }
+
+  @override
+  Future<void> pause(int? textureId) async {
+    pauseCount++;
+    if (textureId != null) {
+      pausedTextureIds.add(textureId);
+    }
+  }
+
+  @override
+  Future<void> setVolume(int? textureId, double volume) async {}
+
+  @override
+  Future<void> setSpeed(int? textureId, double speed) async {}
+
+  @override
+  Future<void> seekTo(int? textureId, Duration? position) async {}
+
+  @override
+  Future<Duration> getPosition(int? textureId) async => Duration.zero;
+
+  @override
+  Future<DateTime?> getAbsolutePosition(int? textureId) async => null;
+
+  @override
+  Future<void> setTrackParameters(
+    int? textureId,
+    int? width,
+    int? height,
+    int? bitrate,
+  ) async {}
+
+  @override
+  Future<void> setAudioTrack(int? textureId, String? name, int? index) async {}
+
+  @override
+  Future<void> setTextTrack(int? textureId, String? name, int? index) async {}
+
+  @override
+  Future<void> setMixWithOthers(int? textureId, bool mixWithOthers) async {}
+
+  @override
+  Future<bool?> isPictureInPictureSupported(int? textureId) async => false;
+
+  @override
+  Future<void> dispose(int? textureId) async {
+    disposeCount++;
+    if (textureId != null) {
+      disposeCountsByTexture[textureId] =
+          (disposeCountsByTexture[textureId] ?? 0) + 1;
+    }
+    await _controllers.remove(textureId)?.close();
+  }
+
+  @override
+  Widget buildView(int? textureId) => const SizedBox();
+}
+
+_FakeBetterPlayerPlatform _registerFakePlayer() {
+  final previous = BetterPlayerPlatform.instance;
+  final fake = _FakeBetterPlayerPlatform();
+  BetterPlayerPlatform.instance = fake;
+  addTearDown(() => BetterPlayerPlatform.instance = previous);
+  return fake;
+}
+
+Future<void> _flushPlayerEngine(WidgetTester tester) async {
+  for (var i = 0; i < 3; i++) {
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+  }
+  await tester.pump();
+}
+
+Future<void> _pushPlayer(
+  WidgetTester tester, {
+  required String title,
+  required List<StreamEntity> streams,
+}) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () {
+                unawaited(
+                  Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => Player(title: title, streams: streams),
+                    ),
+                  ),
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Open'));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
+const List<StreamEntity> _twoStreams = [
+  StreamEntity(url: 'https://example.com/primary.mp4', title: 'Primary'),
+  StreamEntity(
+    url: 'https://example.com/backup.mp4',
+    title: 'Backup',
+    userAgent: 'TiweeAgent/1.0',
+    referrer: 'https://ref.example.com',
+  ),
+];
+
+const List<StreamEntity> _threeStreams = [
+  StreamEntity(url: 'https://example.com/primary.mp4', title: 'Primary'),
+  StreamEntity(
+    url: 'https://example.com/backup.mp4',
+    title: 'Backup',
+    userAgent: 'TiweeAgent/1.0',
+    referrer: 'https://ref.example.com',
+  ),
+  StreamEntity(url: 'https://example.com/fallback.mp4', title: 'Fallback'),
+];
+
+void main() {
+  testWidgets(
+    'three duplicate exception events for source 0 call setDataSource for source 1 once, pass headers, and dispose old controller once',
+    (tester) async {
+      final fake = _registerFakePlayer();
+      final source1Setup = Completer<void>();
+      fake.pendingSetupCompleters['https://example.com/backup.mp4'] =
+          source1Setup;
+      await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
+
+      expect(fake.createCount, 1);
+      expect(fake.dataSources, hasLength(1));
+      expect(fake.dataSources[0].uri, 'https://example.com/primary.mp4');
+
+      fake.emitInitialized(1);
+      await _flushPlayerEngine(tester);
+
+      final controller0 =
+          tester.widget<BetterPlayer>(find.byType(BetterPlayer)).controller
+            ..postEvent(PlayerEvent(PlayerEventType.exception))
+            ..postEvent(PlayerEvent(PlayerEventType.exception))
+            ..postEvent(PlayerEvent(PlayerEventType.exception));
+      await _flushPlayerEngine(tester);
+
+      expect(fake.createCount, 2);
+      expect(fake.dataSources, hasLength(2));
+      expect(fake.dataSources[1].uri, 'https://example.com/backup.mp4');
+      expect(fake.dataSources[1].headers, {
+        'User-Agent': 'TiweeAgent/1.0',
+        'Referer': 'https://ref.example.com',
+      });
+      expect(fake.disposeCount, 1);
+      expect(fake.disposeCountsByTexture, {1: 1});
+
+      final controller1 = tester
+          .widget<BetterPlayer>(find.byType(BetterPlayer))
+          .controller;
+      expect(controller1, isNot(same(controller0)));
+
+      source1Setup.complete();
+      await tester.pump();
+      fake.emitInitialized(2);
+      await _flushPlayerEngine(tester);
+
+      expect(fake.dataSources, hasLength(2));
+      expect(
+        find.text('All 2 sources for this channel are offline.'),
+        findsNothing,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _flushPlayerEngine(tester);
+      expect(fake.disposeCount, fake.createCount);
+      expect(fake.disposeCountsByTexture, {1: 1, 2: 1});
+    },
+  );
+
+  testWidgets(
+    'advances to source 1 when source 0 emits a synchronous exception event during setup',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        final fake = _registerFakePlayer();
+        const streams = [
+          StreamEntity(url: 'rtsp://example.com/primary', title: 'Primary'),
+          StreamEntity(
+            url: 'https://example.com/backup.mp4',
+            title: 'Backup',
+            userAgent: 'TiweeAgent/1.0',
+          ),
+        ];
+
+        await _pushPlayer(tester, title: 'News HD', streams: streams);
+        await _flushPlayerEngine(tester);
+
+        expect(fake.createCount, 1);
+        expect(fake.dataSources, hasLength(1));
+        expect(fake.dataSources[0].uri, 'https://example.com/backup.mp4');
+        expect(fake.dataSources[0].headers, {'User-Agent': 'TiweeAgent/1.0'});
+
+        fake.emitInitialized(1);
+        await _flushPlayerEngine(tester);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _flushPlayerEngine(tester);
+        expect(fake.disposeCount, fake.createCount);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
+
+  testWidgets(
+    'advances to source 1 when fake emits synchronous error during source 0 setup',
+    (tester) async {
+      final fake = _registerFakePlayer()
+        ..syncFailingSetupUris.add('https://example.com/primary.mp4');
+      await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
+      await _flushPlayerEngine(tester);
+
+      expect(fake.createCount, 2);
+      expect(fake.dataSources, hasLength(2));
+      expect(fake.dataSources[0].uri, 'https://example.com/primary.mp4');
+      expect(fake.dataSources[1].uri, 'https://example.com/backup.mp4');
+      expect(fake.disposeCountsByTexture, {1: 1});
+
+      fake.emitInitialized(2);
+      await _flushPlayerEngine(tester);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _flushPlayerEngine(tester);
+      expect(fake.disposeCount, fake.createCount);
+      expect(fake.disposeCountsByTexture, {1: 1, 2: 1});
+    },
+  );
+
+  testWidgets(
+    'advances to source 2 without further input when source 1 fails during setup',
+    (tester) async {
+      final fake = _registerFakePlayer()
+        ..failingSetupUris.add('https://example.com/backup.mp4');
+      await _pushPlayer(tester, title: 'News HD', streams: _threeStreams);
+
+      fake.emitInitialized(1);
+      await _flushPlayerEngine(tester);
+
+      // Fail source 0 -> starts setup for source 1, whose initialization fails.
+      fake.emitError(1, PlatformException(code: 'ERR', message: 's0 offline'));
+      await _flushPlayerEngine(tester);
+
+      expect(fake.createCount, 3);
+      expect(fake.dataSources, hasLength(3));
+      expect(fake.dataSources[1].uri, 'https://example.com/backup.mp4');
+      expect(fake.dataSources[2].uri, 'https://example.com/fallback.mp4');
+      expect(fake.disposeCountsByTexture, {1: 1, 2: 1});
+
+      fake.emitInitialized(3);
+      await _flushPlayerEngine(tester);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _flushPlayerEngine(tester);
+      expect(fake.disposeCount, fake.createCount);
+      expect(fake.disposeCountsByTexture, {1: 1, 2: 1, 3: 1});
+    },
+  );
+
+  testWidgets(
+    'shows offline message when last source fails and makes no further setDataSource calls',
+    (tester) async {
+      final fake = _registerFakePlayer();
+      await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
+
+      fake.emitInitialized(1);
+      await _flushPlayerEngine(tester);
+
+      // Fail source 0 -> advances to source 1.
+      fake.emitError(1, PlatformException(code: 'ERR', message: 's0 offline'));
+      await _flushPlayerEngine(tester);
+      expect(fake.dataSources, hasLength(2));
+
+      // Initialize source 1, then fail it -> exhausts all sources.
+      fake.emitInitialized(2);
+      await _flushPlayerEngine(tester);
+      fake.emitError(2, PlatformException(code: 'ERR', message: 's1 offline'));
+      await _flushPlayerEngine(tester);
+
+      expect(
+        find.text('All 2 sources for this channel are offline.'),
+        findsOneWidget,
+      );
+      expect(fake.dataSources, hasLength(2));
+
+      // Further error events do not trigger additional setDataSource calls.
+      fake.emitError(2, PlatformException(code: 'ERR', message: 'extra'));
+      await _flushPlayerEngine(tester);
+      expect(fake.dataSources, hasLength(2));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _flushPlayerEngine(tester);
+      expect(fake.disposeCount, fake.createCount);
+      expect(fake.disposeCountsByTexture, {1: 1, 2: 1});
+    },
+  );
+
+  testWidgets(
+    'error builder output of failed source 0 is absent after falling through to working source 1',
+    (tester) async {
+      final fake = _registerFakePlayer();
+      await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
+
+      final controller0 = tester
+          .widget<BetterPlayer>(find.byType(BetterPlayer))
+          .controller;
+      var sawEngineError = false;
+      controller0.addVideoListener(() {
+        if (controller0.videoPlayerValue?.hasError == true) {
+          sawEngineError = true;
+        }
+      });
+      fake.emitInitialized(1);
+      await _flushPlayerEngine(tester);
+
+      // Fail source 0 via the engine error path (sets errorDescription on
+      // controller0's engine value and emits an exception event).
+      fake.emitError(
+        1,
+        PlatformException(code: 'ERR', message: 'Source 0 dead URL'),
+      );
+      await _flushPlayerEngine(tester);
+      expect(sawEngineError, isTrue);
+
+      fake.emitInitialized(2);
+      await _flushPlayerEngine(tester);
+
+      final controller1 = tester
+          .widget<BetterPlayer>(find.byType(BetterPlayer))
+          .controller;
+      expect(controller1, isNot(same(controller0)));
+      expect(controller1.isInitialized, isTrue);
+      expect(controller1.videoPlayerValue?.hasError, isFalse);
+      expect(find.byIcon(Icons.tv_off), findsNothing);
+      expect(find.textContaining('Source 0 dead URL'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _flushPlayerEngine(tester);
+      expect(fake.disposeCount, fake.createCount);
+    },
+  );
+
+  testWidgets(
+    'popping player disposes every created controller once and restores all preferred orientations',
+    (tester) async {
+      final fake = _registerFakePlayer();
+      final orientationCalls = <List<String>>[];
+
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'SystemChrome.setPreferredOrientations') {
+            final args = call.arguments as List<dynamic>;
+            orientationCalls.add(args.cast<String>());
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+
+      await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
+      fake.emitInitialized(1);
+      await _flushPlayerEngine(tester);
+
+      // Fall through to source 1 so both an earlier controller and a live one exist.
+      fake.emitError(1, PlatformException(code: 'ERR', message: 's0 offline'));
+      await _flushPlayerEngine(tester);
+      fake.emitInitialized(2);
+      await _flushPlayerEngine(tester);
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      await _flushPlayerEngine(tester);
+
+      expect(find.byType(Player), findsNothing);
+      expect(fake.createCount, 2);
+      expect(fake.disposeCount, fake.createCount);
+      expect(fake.disposeCountsByTexture, {1: 1, 2: 1});
+      expect(
+        orientationCalls,
+        contains(
+          equals(DeviceOrientation.values.map((o) => o.toString()).toList()),
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    'sleepTimerExpiredProvider bump pauses the current controller and pops the player route',
+    (tester) async {
+      final fake = _registerFakePlayer();
+      await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
+
+      fake.emitInitialized(1);
+      await _flushPlayerEngine(tester);
+
+      // Fall through to source 1 so the current controller is texture 2.
+      fake.emitError(1, PlatformException(code: 'ERR', message: 's0 offline'));
+      await _flushPlayerEngine(tester);
+      fake.emitInitialized(2);
+      await _flushPlayerEngine(tester);
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(Player)),
+      );
+      final pausesBefore = fake.pausedTextureIds.where((id) => id == 2).length;
+
+      container.read(sleepTimerExpiredProvider.notifier).bump();
+      await tester.pump();
+
+      expect(
+        fake.pausedTextureIds.where((id) => id == 2).length,
+        pausesBefore + 1,
+      );
+
+      await tester.pumpAndSettle();
+      await _flushPlayerEngine(tester);
+
+      expect(find.byType(Player), findsNothing);
+      expect(find.text('Sleep timer ended playback'), findsOneWidget);
+      expect(fake.disposeCount, fake.createCount);
+    },
+  );
+
+  testWidgets(
+    'disables player logging and does not leak stream URL secrets to debugPrint or print',
+    (tester) async {
+      const secretUrl0 =
+          'http://user:SECRETPASS@host/get/SECRETPASS/stream.m3u8';
+      const secretUrl1 =
+          'http://user:SECRETPASS@backup.host/get/SECRETPASS/stream.m3u8';
+      const secretStreams = [
+        StreamEntity(url: secretUrl0, title: 'Primary'),
+        StreamEntity(url: secretUrl1, title: 'Backup'),
+      ];
+
+      final fake = _registerFakePlayer();
+      final capturedLogs = <String>[];
+      final previousDebugPrint = debugPrint;
+      debugPrint = (String? message, {int? wrapWidth}) {
+        if (message != null) {
+          capturedLogs.add(message);
+        }
+      };
+
+      try {
+        await runZoned(
+          () async {
+            await _pushPlayer(
+              tester,
+              title: 'Secret Channel',
+              streams: secretStreams,
+            );
+
+            final controller0 = tester
+                .widget<BetterPlayer>(find.byType(BetterPlayer))
+                .controller;
+            expect(
+              controller0
+                  .betterPlayerConfiguration
+                  .playerLogConfiguration
+                  .logLevel,
+              PlayerLogLevel.none,
+            );
+
+            fake.emitInitialized(1);
+            await _flushPlayerEngine(tester);
+
+            fake.emitError(
+              1,
+              PlatformException(
+                code: 'ERR',
+                message: 'Playback failed for $secretUrl0',
+              ),
+            );
+            await _flushPlayerEngine(tester);
+
+            expect(fake.createCount, 2);
+            expect(fake.dataSources, hasLength(2));
+            expect(fake.dataSources[1].uri, secretUrl1);
+
+            final controller1 = tester
+                .widget<BetterPlayer>(find.byType(BetterPlayer))
+                .controller;
+            expect(
+              controller1
+                  .betterPlayerConfiguration
+                  .playerLogConfiguration
+                  .logLevel,
+              PlayerLogLevel.none,
+            );
+
+            fake.emitInitialized(2);
+            await _flushPlayerEngine(tester);
+
+            await tester.pumpWidget(const SizedBox.shrink());
+            await _flushPlayerEngine(tester);
+            expect(fake.disposeCount, fake.createCount);
+          },
+          zoneSpecification: ZoneSpecification(
+            print: (self, parent, zone, line) {
+              capturedLogs.add(line);
+            },
+          ),
+        );
+      } finally {
+        debugPrint = previousDebugPrint;
+      }
+
+      expect(
+        capturedLogs,
+        contains('Tiwee: source failed, trying 2/2 for Secret Channel'),
+      );
+      for (final line in capturedLogs) {
+        expect(line, isNot(contains('SECRETPASS')));
+        expect(line, isNot(contains('user:')));
+      }
+    },
+  );
+}

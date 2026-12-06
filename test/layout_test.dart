@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:better_player/better_player.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1423,22 +1424,10 @@ void main() {
     testWidgets(
       'landscape channel rows use FocusableTile and Enter pushes player route once',
       (tester) async {
-        const playerChannel = MethodChannel('better_player_channel');
-        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          playerChannel,
-          (call) async {
-            if (call.method == 'create') {
-              return <String, dynamic>{'textureId': 1};
-            }
-            return null;
-          },
-        );
-        addTearDown(
-          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-            playerChannel,
-            null,
-          ),
-        );
+        final previousPlatform = BetterPlayerPlatform.instance;
+        final fakePlatform = _FakeBetterPlayerPlatform();
+        BetterPlayerPlatform.instance = fakePlatform;
+        addTearDown(() => BetterPlayerPlatform.instance = previousPlatform);
 
         final observer = _PushCountingObserver();
         const mp4Channels = [
@@ -1627,4 +1616,75 @@ void main() {
       },
     );
   });
+}
+
+class _FakeBetterPlayerPlatform extends BetterPlayerPlatform {
+  final Map<int, StreamController<VideoEvent>> _controllers = {};
+  int _nextTextureId = 1;
+
+  @override
+  Future<int?> create({BufferingConfiguration? bufferingConfiguration}) async {
+    final id = _nextTextureId++;
+    _controllers[id] = StreamController<VideoEvent>.broadcast();
+    return id;
+  }
+
+  @override
+  Future<void> setDataSource(int? textureId, DataSource dataSource) async {}
+
+  @override
+  Stream<VideoEvent> videoEventsFor(int? textureId) =>
+      _controllers[textureId]?.stream ?? const Stream.empty();
+
+  @override
+  Future<void> setLooping(int? textureId, bool looping) async {}
+
+  @override
+  Future<void> play(int? textureId) async {}
+
+  @override
+  Future<void> pause(int? textureId) async {}
+
+  @override
+  Future<void> setVolume(int? textureId, double volume) async {}
+
+  @override
+  Future<void> setSpeed(int? textureId, double speed) async {}
+
+  @override
+  Future<void> seekTo(int? textureId, Duration? position) async {}
+
+  @override
+  Future<Duration> getPosition(int? textureId) async => Duration.zero;
+
+  @override
+  Future<DateTime?> getAbsolutePosition(int? textureId) async => null;
+
+  @override
+  Future<void> setTrackParameters(
+    int? textureId,
+    int? width,
+    int? height,
+    int? bitrate,
+  ) async {}
+
+  @override
+  Future<void> setAudioTrack(int? textureId, String? name, int? index) async {}
+
+  @override
+  Future<void> setTextTrack(int? textureId, String? name, int? index) async {}
+
+  @override
+  Future<void> setMixWithOthers(int? textureId, bool mixWithOthers) async {}
+
+  @override
+  Future<bool?> isPictureInPictureSupported(int? textureId) async => false;
+
+  @override
+  Future<void> dispose(int? textureId) async {
+    await _controllers.remove(textureId)?.close();
+  }
+
+  @override
+  Widget buildView(int? textureId) => const SizedBox();
 }

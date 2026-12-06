@@ -16,16 +16,13 @@ import 'package:tiwee/domain/repositories/i_playlist_repository.dart';
 /// [CatalogCacheStore].
 class PlaylistRepository implements IPlaylistRepository {
   PlaylistRepository({
-    required PlaylistRemoteDataSource remote,
-    required PreferencesStore preferences,
-    required PlaylistCredentialStore credentialStore,
+    required this._remote,
+    required this._preferences,
+    required this._credentialStore,
     CatalogCacheStore? cacheStore,
     String Function()? idGenerator,
     DateTime Function()? clock,
-  })  : _remote = remote,
-        _preferences = preferences,
-        _credentialStore = credentialStore,
-        _cacheStore = cacheStore ?? CatalogCacheStore(),
+  })  : _cacheStore = cacheStore ?? CatalogCacheStore(),
         _idGenerator = idGenerator ?? _defaultIdGenerator,
         _clock = clock ?? DateTime.now;
 

@@ -9,6 +9,7 @@
 - **Adaptive layout**: bottom navigation on phones, a navigation rail on tablets, desktop-size windows and TV, with full keyboard / D-pad navigation.
 - **API Integration**: Utilizes the [IPTV-org API](https://github.com/iptv-org/api) for a vast and up-to-date selection of channels.
 - **Custom Playlists**: Add your own M3U/M3U8 playlists by URL or Xtream Codes server (with optional secure logins and custom User-Agent) and browse their live channels by group. Manage playlists under the Playlists tab; each one gets its own card on the home screen.
+- **Video Playback**: Video playback uses [better_player](https://pub.dev/packages/better_player), which targets Android, iOS, macOS, Windows and web; Tiwee currently ships Android and iOS builds only.
 
 ## Technology Stack
 - **Frontend**: Flutter
@@ -21,7 +22,8 @@ Design inspired by: [Mohammad Reza Farahzad](https://dribbble.com/shots/14754204
 
 ## Getting Started
 ### Prerequisites
-- Flutter SDK
+- Flutter SDK (Flutter 3.47 or newer)
+- JDK 21 (required to build Android: better_player_android is compiled for Java 21)
 - Android Studio or Xcode
 
 ### Installation

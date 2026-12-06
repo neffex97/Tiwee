@@ -73,7 +73,7 @@ class PlaylistRemoteDataSource {
       final cancelToken = CancelToken();
       var tooLarge = false;
       final headers = <String, dynamic>{
-        if (effectiveUserAgent != null) 'User-Agent': effectiveUserAgent,
+        'User-Agent': ?effectiveUserAgent,
         if (hasAuthHeader && authHeader != null) 'Authorization': authHeader,
       };
 
@@ -165,7 +165,7 @@ class PlaylistRemoteDataSource {
           );
         }
 
-        return _decodeUtf8InBackground(data);
+        return await _decodeUtf8InBackground(data);
       } on DioException catch (error) {
         if (tooLarge) {
           throw ApiException(

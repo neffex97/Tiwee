@@ -129,7 +129,7 @@ void main() {
           playlistRepository: playlistRepo,
         );
 
-        final sub = container.listen(favouriteChannelsProvider, (_, __) {});
+        final sub = container.listen(favouriteChannelsProvider, (_, _) {});
         addTearDown(sub.close);
 
         expect(container.read(favouriteChannelsProvider).isLoading, isTrue);
@@ -163,7 +163,7 @@ void main() {
         ),
       );
 
-      final sub = container.listen(favouriteChannelsProvider, (_, __) {});
+      final sub = container.listen(favouriteChannelsProvider, (_, _) {});
       addTearDown(sub.close);
 
       await Future.wait([
@@ -201,7 +201,7 @@ void main() {
           ),
         );
 
-        final sub = container.listen(favouriteChannelsProvider, (_, __) {});
+        final sub = container.listen(favouriteChannelsProvider, (_, _) {});
         addTearDown(sub.close);
 
         expect(
@@ -343,7 +343,7 @@ void main() {
         );
 
         // Trigger the read via favouriteChannelsProvider so only p1 is watched.
-        final sub = container.listen(favouriteChannelsProvider, (_, __) {});
+        final sub = container.listen(favouriteChannelsProvider, (_, _) {});
         addTearDown(sub.close);
         await container.read(cachedPlaylistChannelsProvider('p1').future);
 
@@ -375,7 +375,7 @@ void main() {
         playlistRepository: playlistRepo,
       );
 
-      final sub = container.listen(favouriteChannelsProvider, (_, __) {});
+      final sub = container.listen(favouriteChannelsProvider, (_, _) {});
       addTearDown(sub.close);
       await Future.wait([
         container.read(cachedPlaylistChannelsProvider('bad').future),
@@ -403,7 +403,7 @@ void main() {
         // Keep provider watched as an open page would.
         final sub = container.listen(
           playlistChannelsProvider('adult'),
-          (_, __) {},
+          (_, _) {},
         );
         addTearDown(sub.close);
 
@@ -448,7 +448,7 @@ void main() {
       // Keep channels watched before refreshing to verify no cycle error.
       final sub = container.listen(
         playlistChannelsProvider(added.id),
-        (_, __) {},
+        (_, _) {},
       );
       addTearDown(sub.close);
       expect(
@@ -510,7 +510,7 @@ void main() {
         playlistRepository: playlistRepo,
       );
 
-      final sub = container.listen(favouriteChannelsProvider, (_, __) {});
+      final sub = container.listen(favouriteChannelsProvider, (_, _) {});
       addTearDown(sub.close);
       await Future.wait([
         container.read(cachedPlaylistChannelsProvider('missing').future),
@@ -553,9 +553,9 @@ void main() {
           ),
         );
 
-        final favSub = container.listen(favouriteChannelsProvider, (_, __) {});
+        final favSub = container.listen(favouriteChannelsProvider, (_, _) {});
         final visibleSub =
-            container.listen(playlistVisibleProvider('adult'), (_, __) {});
+            container.listen(playlistVisibleProvider('adult'), (_, _) {});
         addTearDown(() {
           favSub.close();
           visibleSub.close();
@@ -599,7 +599,7 @@ void main() {
 
         final sub = container.listen(
           cachedPlaylistChannelsProvider('p'),
-          (_, __) {},
+          (_, _) {},
         );
         expect(
           await container.read(cachedPlaylistChannelsProvider('p').future),
@@ -640,7 +640,7 @@ void main() {
           playlistRepository: playlistRepo,
         );
 
-        final favSub = container.listen(favouriteChannelsProvider, (_, __) {});
+        final favSub = container.listen(favouriteChannelsProvider, (_, _) {});
         await container.read(cachedPlaylistChannelsProvider('p').future);
         expect(
           container.read(favouriteChannelsProvider).value!.map((c) => c.id),
@@ -652,14 +652,14 @@ void main() {
         await Future<void>.delayed(Duration.zero);
         await container.pump();
 
-        final favSub2 = container.listen(favouriteChannelsProvider, (_, __) {});
+        final favSub2 = container.listen(favouriteChannelsProvider, (_, _) {});
         addTearDown(favSub2.close);
         await container.read(cachedPlaylistChannelsProvider('p').future);
         expect(playlistRepo.entriesCalls, hasLength(2));
 
         final liveSub = container.listen(
           playlistChannelsProvider('p'),
-          (_, __) {},
+          (_, _) {},
         );
         await container.read(playlistChannelsProvider('p').future);
         await container.read(playlistChannelsProvider('p').future);
@@ -769,11 +769,11 @@ https://stream.example.com/sports.m3u8
 
         final liveSub = container.listen(
           playlistChannelsProvider(added.id),
-          (_, __) {},
+          (_, _) {},
         );
         final cachedSub = container.listen(
           cachedPlaylistChannelsProvider(added.id),
-          (_, __) {},
+          (_, _) {},
         );
         addTearDown(() {
           liveSub.close();
@@ -841,7 +841,7 @@ https://stream.example.com/sports.m3u8
 
         final sub = container.listen(
           cachedPlaylistChannelsProvider('p1'),
-          (_, __) {},
+          (_, _) {},
         );
         addTearDown(sub.close);
         await container.read(cachedPlaylistChannelsProvider('p1').future);

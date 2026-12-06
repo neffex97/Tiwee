@@ -38,7 +38,7 @@ class ChannelLogo extends StatelessWidget {
         // tile; capping the decode keeps large grids off the memory ceiling.
         memCacheWidth: 320,
         placeholder: (context, _) => _Placeholder(borderRadius: radius),
-        errorWidget: (context, _, __) =>
+        errorWidget: (context, _, _) =>
             _Fallback(name: channel.name, borderRadius: radius),
         imageBuilder: (context, imageProvider) => Container(
           padding: EdgeInsets.all(padding),

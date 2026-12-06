@@ -12,10 +12,9 @@ import 'package:tiwee/domain/repositories/i_channel_repository.dart';
 /// Follows Interface Segregation and Dependency Inversion principles
 class ChannelRepository implements IChannelRepository {
   ChannelRepository({
-    required IptvRemoteDataSource remoteDataSource,
+    required this._remoteDataSource,
     CatalogCacheStore? cacheStore,
-  })  : _remoteDataSource = remoteDataSource,
-        _cacheStore = cacheStore ?? CatalogCacheStore();
+  }) : _cacheStore = cacheStore ?? CatalogCacheStore();
 
   static const String _cacheFileName = 'catalog.json';
 
@@ -126,10 +125,9 @@ class ChannelRepository implements IChannelRepository {
 /// Implementation of category repository
 class CategoryRepository implements ICategoryRepository {
   CategoryRepository({
-    required IptvRemoteDataSource remoteDataSource,
+    required this._remoteDataSource,
     CatalogCacheStore? cacheStore,
-  })  : _remoteDataSource = remoteDataSource,
-        _cacheStore = cacheStore ?? CatalogCacheStore();
+  }) : _cacheStore = cacheStore ?? CatalogCacheStore();
 
   static const String _cacheFileName = 'categories.json';
 
@@ -181,10 +179,9 @@ class CategoryRepository implements ICategoryRepository {
 /// Implementation of country repository
 class CountryRepository implements ICountryRepository {
   CountryRepository({
-    required IptvRemoteDataSource remoteDataSource,
+    required this._remoteDataSource,
     CatalogCacheStore? cacheStore,
-  })  : _remoteDataSource = remoteDataSource,
-        _cacheStore = cacheStore ?? CatalogCacheStore();
+  }) : _cacheStore = cacheStore ?? CatalogCacheStore();
 
   static const String _cacheFileName = 'countries.json';
 

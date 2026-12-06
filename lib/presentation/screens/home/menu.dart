@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/domain/entities/category_entity.dart';
@@ -133,24 +134,25 @@ class _MenuGrid extends ConsumerWidget {
               childAspectRatio: aspectRatio,
             ),
             physics: const AlwaysScrollableScrollPhysics(),
-            cacheExtent: 600,
+            scrollCacheExtent: const ScrollCacheExtent.pixels(600),
             children: [
               for (final entry in entries)
-                entry.playlist != null
-                    ? _PlaylistMenuCard(
-                        key: ValueKey('menu-playlist-${entry.playlist!.id}'),
-                        playlist: entry.playlist!,
-                      )
-                    : _MenuCard(
-                        card: entry.card!,
-                        allChannels: channelList,
-                        categoryChannels:
-                            categoryMap[entry.card!.categoryId] ?? const [],
-                        displayName: entry.card!.categoryId == null
-                            ? entry.card!.title
-                            : categoryNames[entry.card!.categoryId] ??
-                                entry.card!.title,
-                      ),
+                if (entry.playlist != null)
+                  _PlaylistMenuCard(
+                    key: ValueKey('menu-playlist-${entry.playlist!.id}'),
+                    playlist: entry.playlist!,
+                  )
+                else
+                  _MenuCard(
+                    card: entry.card!,
+                    allChannels: channelList,
+                    categoryChannels:
+                        categoryMap[entry.card!.categoryId] ?? const [],
+                    displayName: entry.card!.categoryId == null
+                        ? entry.card!.title
+                        : categoryNames[entry.card!.categoryId] ??
+                            entry.card!.title,
+                  ),
             ],
           );
 

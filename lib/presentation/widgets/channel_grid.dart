@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/presentation/widgets/channel_player.dart';
 import 'package:tiwee/presentation/widgets/focusable_tile.dart';
@@ -19,7 +20,7 @@ class ChannelGrid extends StatelessWidget {
     return GridView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
       physics: const BouncingScrollPhysics(),
-      cacheExtent: 600,
+      scrollCacheExtent: const ScrollCacheExtent.pixels(600),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 170,
         childAspectRatio: 0.85,

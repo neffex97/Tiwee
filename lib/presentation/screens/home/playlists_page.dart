@@ -194,7 +194,7 @@ class PlaylistsPage extends ConsumerWidget {
                           vertical: 8,
                         ),
                         itemCount: playlists.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
                         itemBuilder: (context, index) {
                           final playlist = playlists[index];
                           return _PlaylistCard(
