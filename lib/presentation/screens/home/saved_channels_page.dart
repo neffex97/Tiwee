@@ -3,15 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
 import 'package:tiwee/gen/assets.gen.dart';
-import 'package:tiwee/presentation/shell/shell_menu_button.dart';
+import 'package:tiwee/presentation/shell/app_menu.dart';
+import 'package:tiwee/presentation/widgets/app_top_bar.dart';
 import 'package:tiwee/presentation/widgets/channel_grid.dart';
 import 'package:tiwee/presentation/widgets/error_view.dart';
 
 /// The channels the user starred.
 class SavedChannelsPage extends ConsumerWidget {
-  const SavedChannelsPage({this.embedded = false, super.key});
-
-  final bool embedded;
+  const SavedChannelsPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -20,50 +19,24 @@ class SavedChannelsPage extends ConsumerWidget {
 
     final content = Column(
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(embedded ? 16 : 4, 8, 4, 8),
-          child: LayoutBuilder(
-            builder: (context, constraints) => Row(
-              children: [
-                if (embedded)
-                  const ShellMenuButton()
-                else
-                  IconButton(
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(Icons.arrow_back),
-                    color: Colors.white70,
-                  ),
-                const Expanded(
-                  child: Text(
-                    'Saved shows',
+        AppTopBar(
+          title: const Text('Saved shows', style: kAppTopBarTitleStyle),
+          current: AppMenuItem.saved,
+          actions: [
+            if (savedCount > 0)
+              // Flexible so large text on a narrow phone truncates the label
+              // instead of overflowing the bar.
+              Flexible(
+                child: TextButton(
+                  onPressed: () => _confirmClear(context, ref),
+                  child: const Text(
+                    'Clear all',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 21,
-                      fontWeight: FontWeight.bold,
-                    ),
                   ),
                 ),
-                if (savedCount > 0)
-                  // Capped so large text on a narrow phone truncates the
-                  // label instead of overflowing the header.
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: constraints.maxWidth * 0.4,
-                    ),
-                    child: TextButton(
-                      onPressed: () => _confirmClear(context, ref),
-                      child: const Text(
-                        'Clear all',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+              ),
+          ],
         ),
         Expanded(
           child: Center(
@@ -89,10 +62,6 @@ class SavedChannelsPage extends ConsumerWidget {
         ),
       ],
     );
-
-    if (embedded) {
-      return Material(type: MaterialType.transparency, child: content);
-    }
 
     return SafeArea(child: Scaffold(body: content));
   }

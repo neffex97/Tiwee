@@ -1468,8 +1468,8 @@ void main() {
     }
   });
 
-  group('Shell Playlists destination', () {
-    Future<void> pumpShell(
+  group('Playlists from the Home hub', () {
+    Future<void> pumpHome(
       WidgetTester tester,
       FakePlaylistRepository repo, {
       Size size = const Size(402, 874),
@@ -1493,6 +1493,11 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    Future<void> openDrawer(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('top-bar-menu')));
+      await tester.pumpAndSettle();
+    }
+
     /// [count] shown in the badge on the drawer's Playlists entry.
     Finder playlistsBadgeText(String count) => find.descendant(
           of: find.descendant(
@@ -1503,7 +1508,7 @@ void main() {
         );
 
     testWidgets(
-      'shows visible playlist count badge, opens embedded PlaylistsPage, and adds a playlist',
+      'shows visible playlist count badge, opens PlaylistsPage from the drawer, and adds a playlist',
       (tester) async {
         final repo = FakePlaylistRepository(
           initialPlaylists: [
@@ -1512,12 +1517,12 @@ void main() {
             _samplePlaylist(id: 'adult', name: 'Adult', isAdult: true),
           ],
         );
-        await pumpShell(tester, repo);
+        await pumpHome(tester, repo);
 
-        await openShellMenu(tester);
+        await openDrawer(tester);
         expect(playlistsBadgeText('2'), findsOneWidget);
 
-        await tapShellMenuItem(tester, 'Playlists');
+        await tester.tap(find.byKey(const Key('menu-item-playlists')));
         await tester.pumpAndSettle();
 
         expect(find.byType(PlaylistsPage), findsOneWidget);
@@ -1535,7 +1540,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(repo.addCalls, hasLength(1));
-        await openShellMenu(tester);
+        await openDrawer(tester);
         expect(playlistsBadgeText('3'), findsOneWidget);
       },
     );
@@ -1543,10 +1548,10 @@ void main() {
     testWidgets('has no count badge when there are no playlists', (
       tester,
     ) async {
-      await pumpShell(tester, FakePlaylistRepository());
+      await pumpHome(tester, FakePlaylistRepository());
 
-      await openShellMenu(tester);
-      final drawer = find.byKey(const Key('app-shell-drawer'));
+      await openDrawer(tester);
+      final drawer = find.byKey(const Key('app-drawer'));
       expect(drawer, findsOneWidget);
       expect(
         find.descendant(of: drawer, matching: find.text('Playlists')),
@@ -1565,9 +1570,9 @@ void main() {
     testWidgets('Settings no longer contains Playlists or Saved show tiles', (
       tester,
     ) async {
-      await pumpShell(tester, FakePlaylistRepository());
+      await pumpHome(tester, FakePlaylistRepository());
 
-      await tapShellMenuItem(tester, 'Settings');
+      await tapHomeShortcut(tester, 'settings');
       await tester.pumpAndSettle();
 
       expect(find.byType(Setting), findsOneWidget);

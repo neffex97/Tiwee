@@ -289,14 +289,13 @@ void main() {
       }
     });
 
-    testWidgets('without current the selection follows the destination', (
-      tester,
-    ) async {
+    testWidgets('without current nothing is selected', (tester) async {
       await _pumpHome(tester);
       await _openDrawer(tester);
 
-      expect(_tile(tester, 'home').selected, isTrue);
-      expect(_tile(tester, 'settings').selected, isFalse);
+      for (final item in AppMenuItem.values) {
+        expect(_tile(tester, item.name).selected, isFalse, reason: item.name);
+      }
     });
 
     for (final size in const [Size(320, 568), Size(568, 320)]) {

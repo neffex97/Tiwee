@@ -10,7 +10,8 @@ import 'package:tiwee/data/datasources/iptv_remote_data_source.dart';
 import 'package:tiwee/domain/entities/playlist_entity.dart';
 import 'package:tiwee/domain/repositories/i_playlist_repository.dart';
 import 'package:tiwee/presentation/screens/home/playlist_channels_page.dart';
-import 'package:tiwee/presentation/shell/shell_menu_button.dart';
+import 'package:tiwee/presentation/shell/app_menu.dart';
+import 'package:tiwee/presentation/widgets/app_top_bar.dart';
 import 'package:tiwee/presentation/widgets/focusable_tile.dart';
 import 'package:tiwee/presentation/widgets/playlist/add_playlist_dialog.dart';
 import 'package:tiwee/presentation/widgets/playlist/edit_login_dialog.dart';
@@ -20,9 +21,7 @@ enum _PlaylistRowAction { refresh, rename, editLogin, delete }
 /// Lists the user's visible M3U playlists and lets them add, refresh, rename,
 /// or remove entries.
 class PlaylistsPage extends ConsumerWidget {
-  const PlaylistsPage({this.embedded = false, super.key});
-
-  final bool embedded;
+  const PlaylistsPage({super.key});
 
   String _friendlyError(Object error, {required String fallback}) {
     if (error is PlaylistException) return error.message;
@@ -160,38 +159,17 @@ class PlaylistsPage extends ConsumerWidget {
 
     final content = Column(
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(embedded ? 16 : 4, 8, 4, 8),
-          child: Row(
-            children: [
-              if (embedded)
-                const ShellMenuButton()
-              else
-                IconButton(
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  icon: const Icon(Icons.arrow_back),
-                  color: Colors.white70,
-                ),
-              const Expanded(
-                child: Text(
-                  'My playlists',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 21,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              IconButton(
-                onPressed: () => showAddPlaylistDialog(context, ref),
-                icon: const Icon(Icons.add),
-                color: Colors.white,
-                tooltip: 'Add playlist',
-              ),
-            ],
-          ),
+        AppTopBar(
+          title: const Text('My playlists', style: kAppTopBarTitleStyle),
+          current: AppMenuItem.playlists,
+          actions: [
+            IconButton(
+              onPressed: () => showAddPlaylistDialog(context, ref),
+              icon: const Icon(Icons.add),
+              color: Colors.white,
+              tooltip: 'Add playlist',
+            ),
+          ],
         ),
         Expanded(
           child: Center(
@@ -244,10 +222,6 @@ class PlaylistsPage extends ConsumerWidget {
         ),
       ],
     );
-
-    if (embedded) {
-      return Material(type: MaterialType.transparency, child: content);
-    }
 
     return SafeArea(child: Scaffold(body: content));
   }

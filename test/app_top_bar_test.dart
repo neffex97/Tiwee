@@ -97,7 +97,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('app-drawer')), findsOneWidget);
-      // The provider selection is Home: only `current` can mark Settings.
+      // Only `current` marks an entry: Settings and nothing else.
       expect(
         tester
             .widget<ListTile>(find.byKey(const Key('menu-item-settings')))

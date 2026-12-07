@@ -25,8 +25,6 @@ import 'package:tiwee/presentation/screens/home/saved_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/setting.dart';
 import 'package:tiwee/presentation/screens/home/sorted_by_category_page.dart';
 import 'package:tiwee/presentation/screens/home/sorted_by_country_page.dart';
-import 'package:tiwee/presentation/shell/app_destination.dart';
-import 'package:tiwee/presentation/shell/app_shell.dart';
 import 'package:tiwee/presentation/widgets/channel_grid.dart';
 import 'package:tiwee/presentation/widgets/focusable_tile.dart';
 import 'package:tiwee/presentation/widgets/home_page_widget/big_card_channel.dart';
@@ -186,97 +184,6 @@ void main() {
     }
 
     testWidgets(
-      'navigates from Home to Settings with an inert outgoing fade',
-      (tester) async {
-        await pumpHome(tester);
-
-        expect(find.byType(Menu), findsOneWidget);
-        expect(find.byType(Setting), findsNothing);
-
-        bool focusIsInside(Element element) {
-          final focusedContext = FocusManager.instance.primaryFocus?.context;
-          if (focusedContext == null) return false;
-          if (focusedContext == element) return true;
-          var inside = false;
-          focusedContext.visitAncestorElements((ancestor) {
-            if (ancestor == element) {
-              inside = true;
-              return false;
-            }
-            return true;
-          });
-          return inside;
-        }
-
-        void expectInert(Type outgoing) {
-          final outgoingExcludeFocus = tester.widget<ExcludeFocus>(
-            find
-                .ancestor(
-                  of: find.byType(outgoing),
-                  matching: find.byType(ExcludeFocus),
-                )
-                .first,
-          );
-          expect(outgoingExcludeFocus.excluding, isTrue);
-          final outgoingIgnorePointer = tester.widget<IgnorePointer>(
-            find
-                .ancestor(
-                  of: find.byType(outgoing),
-                  matching: find.byType(IgnorePointer),
-                )
-                .first,
-          );
-          expect(outgoingIgnorePointer.ignoring, isTrue);
-        }
-
-        // Home -> Settings from the drawer: the outgoing Menu is inert while
-        // it fades out.
-        await tapShellMenuItem(tester, 'Settings');
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 100));
-
-        expect(find.byType(Menu), findsOneWidget);
-        expect(find.byType(Setting), findsOneWidget);
-        expectInert(Menu);
-
-        await tester.pumpAndSettle();
-        expect(find.byType(Menu), findsNothing);
-        expect(find.byType(Setting), findsOneWidget);
-
-        // Settings -> Home, switched through the provider the drawer entry
-        // calls: the closing drawer keeps focus for the whole 250 ms fade
-        // (it is gone only after ~300 ms), so Tab could not otherwise show
-        // that focus reaches the incoming page and never the outgoing one.
-        ProviderScope.containerOf(tester.element(find.byType(HomePage)))
-            .read(appDestinationProvider.notifier)
-            .select(AppDestination.home);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 100));
-
-        expect(find.byType(Setting), findsOneWidget);
-        expect(find.byType(Menu), findsOneWidget);
-        expectInert(Setting);
-
-        // Tabbing during the fade must never move focus into the outgoing
-        // Settings page, and must reach the incoming Menu.
-        final settingElement = tester.element(find.byType(Setting));
-        final menuElement = tester.element(find.byType(Menu));
-        var reachedMenu = false;
-        for (var i = 0; i < 6; i++) {
-          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-          await tester.pump();
-          expect(focusIsInside(settingElement), isFalse);
-          reachedMenu = reachedMenu || focusIsInside(menuElement);
-        }
-        expect(reachedMenu, isTrue);
-
-        await tester.pumpAndSettle();
-        expect(find.byType(Setting), findsNothing);
-        expect(find.byType(Menu), findsOneWidget);
-      },
-    );
-
-    testWidgets(
       'Back from Settings returns to Home without snackbar; Back twice on Home exits',
       (tester) async {
         final platformCalls = recordPlatformCalls(tester);
@@ -285,11 +192,11 @@ void main() {
         await pumpHome(tester, now: () => currentTime);
         platformCalls.clear();
 
-        await tapShellMenuItem(tester, 'Settings');
+        await tapHomeShortcut(tester, 'settings');
         await tester.pumpAndSettle();
         expect(find.byType(Setting), findsOneWidget);
 
-        // Back from a non-Home destination returns to Home with no snackbar.
+        // Back from a page over Home returns to Home with no snackbar.
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
 
@@ -335,7 +242,7 @@ void main() {
     );
 
     testWidgets(
-      'changing destination clears the exit-confirmation timer and hides the snackbar',
+      'opening a page clears the exit-confirmation timer and hides the snackbar',
       (tester) async {
         final platformCalls = recordPlatformCalls(tester);
         var currentTime = DateTime.utc(2026, 12, 6, 12);
@@ -348,15 +255,20 @@ void main() {
         await tester.pump();
         expect(find.text('Press back again to exit Tiwee.'), findsOneWidget);
 
-        // Tapping another destination clears the timer and hides the snackbar.
-        await tapShellMenuItem(tester, 'Saved');
+        // Opening another page clears the timer and hides the snackbar.
+        await tapHomeShortcut(tester, 'saved');
         await tester.pumpAndSettle();
         expect(find.text('Press back again to exit Tiwee.'), findsNothing);
 
-        // Returning to Home within 2 s must not inherit the old timer.
+        // Returning to Home (drawer > Home) within 2 s must not inherit the
+        // old timer.
         currentTime = currentTime.add(const Duration(milliseconds: 500));
-        await tapShellMenuItem(tester, 'Home');
+        await tester.tap(find.byKey(const Key('top-bar-menu')));
         await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('menu-item-home')));
+        await tester.pumpAndSettle();
+        expect(find.byType(SavedChannelsPage), findsNothing);
+        expect(find.byType(Menu), findsOneWidget);
 
         currentTime = currentTime.add(const Duration(milliseconds: 500));
         await tester.binding.handlePopRoute();
@@ -380,201 +292,10 @@ void main() {
       },
     );
 
-    testWidgets(
-      'shows the drawer menu button on compact (>= 480 high) and the side menu on medium/expanded',
-      (tester) async {
-        for (final size in const [Size(402, 874), Size(599, 480)]) {
-          await pumpHome(tester, size: size);
-          expect(find.byType(NavigationBar), findsNothing);
-          expect(
-            find.byKey(const Key('shell-menu-button')),
-            findsOneWidget,
-            reason: 'Expected the drawer menu button at $size',
-          );
-          expect(
-            find.byKey(const Key('app-shell-side-menu')),
-            findsNothing,
-            reason: 'Expected no side menu at $size',
-          );
-        }
-
-        for (final size in const [Size(874, 402), Size(1280, 720)]) {
-          await pumpHome(tester, size: size);
-          expect(find.byKey(const Key('shell-menu-button')), findsNothing);
-          expect(find.byType(NavigationRail), findsNothing);
-          expect(
-            find.byKey(const Key('app-shell-side-menu')),
-            findsOneWidget,
-            reason: 'Expected the side menu at $size',
-          );
-          // At rest the side menu is the collapsed column at every width
-          // (the rail used to extend at >= 1024); Settings is still one
-          // reachable entry, named by its tooltip.
-          expect(
-            tester.getSize(find.byKey(const Key('app-shell-side-menu'))).width,
-            72,
-          );
-          expect(
-            find.descendant(
-              of: find.byKey(const Key('app-shell-side-menu')),
-              matching: find.byTooltip('Settings'),
-            ),
-            findsOneWidget,
-          );
-        }
-      },
-    );
-
-    testWidgets(
-      'short windows (< 480 high) keep the side menu icon-only with tooltips at all widths',
-      (tester) async {
-        for (final size in const [
-          Size(568, 320),
-          Size(599, 400),
-          Size(874, 402),
-          Size(1920, 400),
-        ]) {
-          await pumpHome(tester, size: size);
-
-          expect(
-            find.byKey(const Key('shell-menu-button')),
-            findsNothing,
-            reason: 'Expected no drawer menu button at short window $size',
-          );
-          final sideMenu = find.byKey(const Key('app-shell-side-menu'));
-          expect(
-            sideMenu,
-            findsOneWidget,
-            reason: 'Expected the side menu at short window $size',
-          );
-          expect(tester.getSize(sideMenu).width, 72);
-
-          for (final destination in AppDestination.values) {
-            // Short windows scroll the menu (its entries are built lazily):
-            // bring each entry into view before checking it.
-            await tester.scrollUntilVisible(
-              find.descendant(
-                of: sideMenu,
-                matching: find.byKey(Key('menu-item-${destination.name}')),
-              ),
-              50,
-              scrollable: find.descendant(
-                of: sideMenu,
-                matching: find.byType(Scrollable),
-              ),
-            );
-            await tester.pumpAndSettle();
-            expect(
-              find.descendant(
-                of: sideMenu,
-                matching: find.text(destination.label),
-              ),
-              findsNothing,
-              reason: 'Label ${destination.label} shown at $size',
-            );
-            expect(
-              find.descendant(
-                of: sideMenu,
-                matching: find.byWidgetPredicate(
-                  (widget) =>
-                      widget is Tooltip && widget.message == destination.label,
-                ),
-              ),
-              findsOneWidget,
-              reason: 'Missing tooltip for ${destination.label} at $size',
-            );
-          }
-          expect(tester.takeException(), isNull);
-        }
-      },
-    );
-
-    testWidgets(
-      'resizing across 500 -> 900 -> 1300 -> 500 preserves destination, state, scroll offset, and focus',
-      (tester) async {
-        await pumpHome(tester, size: const Size(500, 600));
-
-        await tester.drag(find.byType(GridView), const Offset(0, -200));
-        await tester.pumpAndSettle();
-
-        final initialState = tester.state(find.byType(Menu));
-        // Scoped to the page: from 900 on, the side menu has its own list.
-        final menuScrollable = find.descendant(
-          of: find.byType(Menu),
-          matching: find.byType(Scrollable),
-        );
-        final scrollable = tester.state<ScrollableState>(menuScrollable);
-        final initialOffset = scrollable.position.pixels;
-        expect(initialOffset, greaterThan(0));
-
-        for (final width in const [900.0, 1300.0, 500.0]) {
-          tester.view.physicalSize = Size(width, 600);
-          await tester.pump();
-
-          expect(tester.state(find.byType(Menu)), same(initialState));
-          expect(
-            tester
-                .state<ScrollableState>(menuScrollable)
-                .position
-                .pixels,
-            initialOffset,
-          );
-          final container = ProviderScope.containerOf(
-            tester.element(find.byType(HomePage)),
-          );
-          expect(container.read(appDestinationProvider), AppDestination.home);
-        }
-
-        // Verify selected non-Home destination and keyboard focus also survive.
-        await tapShellMenuItem(tester, 'Playlists');
-        await tester.pumpAndSettle();
-
-        final addButtonFinder = find.widgetWithText(
-          FilledButton,
-          'Add playlist',
-        );
-        // Look the node up from inside the button: Focus.of on the button's
-        // own element returns an enclosing scope, whose hasFocus is already
-        // true when the header's menu button (hidden in rail mode) is focused.
-        final addButtonFocus = Focus.of(
-          tester.element(
-            find.descendant(
-              of: addButtonFinder,
-              matching: find.text('Add playlist'),
-            ),
-          ),
-        );
-        var tabSteps = 0;
-        while (!addButtonFocus.hasPrimaryFocus && tabSteps < 20) {
-          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-          await tester.pump();
-          tabSteps++;
-        }
-        final focusedNode = FocusManager.instance.primaryFocus;
-        expect(focusedNode, isNotNull);
-        expect(addButtonFocus.hasPrimaryFocus, isTrue);
-
-        for (final width in const [900.0, 1300.0, 500.0]) {
-          tester.view.physicalSize = Size(width, 600);
-          await tester.pump();
-
-          final container = ProviderScope.containerOf(
-            tester.element(find.byType(HomePage)),
-          );
-          expect(
-            container.read(appDestinationProvider),
-            AppDestination.playlists,
-          );
-          expect(FocusManager.instance.primaryFocus, same(focusedNode));
-          expect(focusedNode!.hasFocus, isTrue);
-        }
-      },
-    );
-
     testWidgets('pushed route Back pops only that route', (tester) async {
       await pumpHome(tester);
 
-      await tapShellMenuItem(tester, 'Settings');
+      await tapHomeShortcut(tester, 'settings');
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Parental'));
@@ -586,14 +307,11 @@ void main() {
 
       expect(find.byType(ParentalControlPage), findsNothing);
       expect(find.byType(Setting), findsOneWidget);
-      final container = ProviderScope.containerOf(
-        tester.element(find.byType(HomePage)),
-      );
-      expect(container.read(appDestinationProvider), AppDestination.settings);
+      expect(find.byType(SettingsPage), findsOneWidget);
     });
 
     testWidgets(
-      'Saved destination shows embedded SavedChannelsPage without back arrow and Back returns Home',
+      'Saved from the drawer shows SavedChannelsPage under the top bar without back arrow and Back returns Home',
       (tester) async {
         setViewSize(tester, _portrait);
         await tester.pumpWidget(
@@ -619,8 +337,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await openShellMenu(tester);
-        expect(find.byKey(const Key('app-shell-drawer')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('top-bar-menu')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('app-drawer')), findsOneWidget);
         final savedBadge = find.descendant(
           of: find.byKey(const Key('menu-item-saved')),
           matching: find.byType(Badge),
@@ -631,7 +350,7 @@ void main() {
           findsOneWidget,
         );
 
-        await tapShellMenuItem(tester, 'Saved');
+        await tester.tap(find.byKey(const Key('menu-item-saved')));
         await tester.pumpAndSettle();
 
         expect(find.byType(SavedChannelsPage), findsOneWidget);
@@ -639,7 +358,7 @@ void main() {
         expect(
           find.descendant(
             of: find.byType(SavedChannelsPage),
-            matching: find.byKey(const Key('shell-menu-button')),
+            matching: find.byKey(const Key('top-bar-menu')),
           ),
           findsOneWidget,
         );
@@ -690,80 +409,6 @@ void main() {
         expect(menuRect.bottom, _portrait.height - 34);
       },
     );
-
-    testWidgets(
-      'side menu respects system safe area on landscape cutout and portrait tablet',
-      (tester) async {
-        tester.view
-          ..padding = const FakeViewPadding(
-            left: 47,
-            right: 47,
-            bottom: 21,
-          )
-          ..viewPadding = const FakeViewPadding(
-            left: 47,
-            right: 47,
-            bottom: 21,
-          );
-        await pumpHome(tester, size: _landscape);
-
-        final railRect = tester.getRect(
-          find.byKey(const Key('app-shell-side-menu')),
-        );
-        final dividerWidth = tester
-            .getSize(
-              find
-                  .descendant(
-                    of: find.byType(AppShell),
-                    matching: find.byType(VerticalDivider),
-                  )
-                  .first,
-            )
-            .width;
-        final bodyRect = tester.getRect(find.byType(Menu));
-
-        expect(railRect.left, greaterThanOrEqualTo(47));
-        expect(railRect.bottom, lessThanOrEqualTo(_landscape.height - 21));
-        expect(
-          bodyRect.left,
-          greaterThanOrEqualTo(railRect.right + dividerWidth),
-        );
-
-        tester.view
-          ..padding = const FakeViewPadding(top: 24)
-          ..viewPadding = const FakeViewPadding(top: 24);
-        await pumpHome(tester, size: const Size(768, 1024));
-
-        final tabletRailRect = tester.getRect(
-          find.byKey(const Key('app-shell-side-menu')),
-        );
-        expect(tabletRailRect.top, greaterThanOrEqualTo(24));
-      },
-    );
-
-    testWidgets('Tab traversal visits navigation before body content', (
-      tester,
-    ) async {
-      await pumpHome(tester, size: const Size(1280, 720));
-
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.pump();
-
-      final focused = FocusManager.instance.primaryFocus?.context;
-      expect(focused, isNotNull);
-      final railElement = tester.element(
-        find.byKey(const Key('app-shell-side-menu')),
-      );
-      var inRail = false;
-      focused!.visitAncestorElements((ancestor) {
-        if (ancestor == railElement) {
-          inRail = true;
-          return false;
-        }
-        return true;
-      });
-      expect(inRail, isTrue);
-    });
 
     testWidgets(
       'full HomePage has no overflow across review sizes and short wide windows at 1.0 and 1.5 text scale',
@@ -859,7 +504,13 @@ void main() {
       (tester) async {
         await pumpHome(tester, size: const Size(568, 320));
 
-        final firstTileFinder = find.byType(FocusableTile).first;
+        // The shortcut chips come first on phones: start from the cards.
+        final firstTileFinder = find
+            .descendant(
+              of: find.byType(Menu),
+              matching: find.byType(FocusableTile),
+            )
+            .first;
         final firstTileFocus = Focus.of(
           tester.element(
             find.descendant(
@@ -931,8 +582,12 @@ void main() {
       (tester) async {
         await pumpHome(tester, size: const Size(1280, 720));
 
-        // Tab through the side menu into the first Menu FocusableTile.
-        final firstTileFinder = find.byType(FocusableTile).first;
+        // Tab through the top bar into the first Menu FocusableTile.
+        final cardTiles = find.descendant(
+          of: find.byType(Menu),
+          matching: find.byType(FocusableTile),
+        );
+        final firstTileFinder = cardTiles.first;
         final firstTileFocus = Focus.of(
           tester.element(
             find.descendant(
@@ -955,14 +610,14 @@ void main() {
         final secondTileFocus = Focus.of(
           tester.element(
             find.descendant(
-              of: find.byType(FocusableTile).at(1),
+              of: cardTiles.at(1),
               matching: find.byType(BigCardChannels),
             ),
           ),
         );
         expect(secondTileFocus.hasFocus, isTrue);
         final firstRect = tester.getRect(firstTileFinder);
-        final secondRect = tester.getRect(find.byType(FocusableTile).at(1));
+        final secondRect = tester.getRect(cardTiles.at(1));
         expect(secondRect.top, closeTo(firstRect.top, 0.1));
         expect(secondRect.left, greaterThan(firstRect.left));
 
@@ -998,10 +653,13 @@ void main() {
         expect(scrolledRect.top, greaterThanOrEqualTo(gridRect.top - 0.5));
         expect(scrolledRect.bottom, lessThanOrEqualTo(gridRect.bottom + 0.5));
 
-        // ArrowUp returns toward the top, then Enter on first card opens Live Tv once.
-        for (var i = 0; i < 5; i++) {
+        // ArrowUp walks back to the first card, then Enter on it opens Live
+        // Tv once. Stop there: one more Up leaves the grid for the top bar.
+        var ups = 0;
+        while (!firstTileFocus.hasFocus && ups < 5) {
           await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
           await tester.pumpAndSettle();
+          ups++;
         }
         expect(firstTileFocus.hasFocus, isTrue);
 
@@ -1029,7 +687,7 @@ void main() {
           channels: channels,
         );
 
-        await tapShellMenuItem(tester, 'Saved');
+        await tapHomeShortcut(tester, 'saved');
         await tester.pumpAndSettle();
 
         expect(find.byType(ChannelGrid), findsOneWidget);

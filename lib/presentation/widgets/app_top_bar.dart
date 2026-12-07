@@ -9,6 +9,13 @@ import 'package:tiwee/presentation/shell/app_menu.dart';
 /// 50px logo plus the 10px vertical padding above and below it.
 const double kAppTopBarHeight = 70;
 
+/// Style for a plain text page title in [AppTopBar.title].
+const TextStyle kAppTopBarTitleStyle = TextStyle(
+  color: Colors.white,
+  fontSize: 21,
+  fontWeight: FontWeight.bold,
+);
+
 const double _horizontalPadding = 18;
 
 /// Logo, 5px gap and the 16px divider.

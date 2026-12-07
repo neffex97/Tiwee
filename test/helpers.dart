@@ -11,7 +11,6 @@ import 'package:tiwee/domain/entities/playlist_credentials.dart';
 import 'package:tiwee/domain/entities/playlist_entity.dart';
 import 'package:tiwee/domain/repositories/i_channel_repository.dart';
 import 'package:tiwee/domain/repositories/i_playlist_repository.dart';
-import 'package:tiwee/presentation/shell/app_menu.dart';
 
 /// In-memory preferences for tests.
 Future<SharedPreferences> mockPreferences([
@@ -71,46 +70,16 @@ Future<void> pumpApp(
   await tester.pump(const Duration(milliseconds: 400));
 }
 
-const Key _shellMenuButtonKey = Key('shell-menu-button');
-const Key _shellDrawerKey = Key('app-shell-drawer');
-const Key _shellSideMenuKey = Key('app-shell-side-menu');
-
-/// Opens the shell's modal drawer by tapping the hamburger, then settles.
-///
-/// Does nothing when the drawer is already open or the window has no drawer
-/// (no hamburger is shown, as in side-menu mode).
-Future<void> openShellMenu(WidgetTester tester) async {
-  if (find.byKey(_shellDrawerKey).evaluate().isNotEmpty) return;
-  final button = find.byKey(_shellMenuButtonKey).hitTestable();
-  if (button.evaluate().isEmpty) return;
-  await tester.tap(button.first);
-  await tester.pumpAndSettle();
-}
-
-/// Taps the shell menu entry labelled [label]: inside the modal drawer
-/// (opening it first) when the window has one, otherwise in the side menu.
-///
-/// The collapsed side menu shows no labels, so there the entry is found by
-/// its `menu-item-<name>` key and tapped by touch, which never expands the
-/// menu (a hover would leave it expanded over the content).
+/// Taps the Home hub shortcut `home-shortcut-<name>` (all, saved,
+/// playlists, add or settings), scrolling the shortcut row or column to it
+/// first.
 ///
 /// Does not pump after the tap, so callers control the frames that follow.
-Future<void> tapShellMenuItem(WidgetTester tester, String label) async {
-  await openShellMenu(tester);
-  final drawer = find.byKey(_shellDrawerKey);
-  if (drawer.evaluate().isNotEmpty) {
-    await tester.tap(find.descendant(of: drawer, matching: find.text(label)));
-    return;
-  }
-  final item = AppMenuItem.values.firstWhere((item) => item.label == label);
-  final entry = find.descendant(
-    of: find.byKey(_shellSideMenuKey),
-    matching: find.byKey(Key('menu-item-${item.name}')),
-  );
-  // Short windows scroll the menu: bring the entry on screen first.
-  await tester.ensureVisible(entry);
+Future<void> tapHomeShortcut(WidgetTester tester, String name) async {
+  final shortcut = find.byKey(Key('home-shortcut-$name'));
+  await tester.ensureVisible(shortcut);
   await tester.pumpAndSettle();
-  await tester.tap(entry);
+  await tester.tap(shortcut);
 }
 
 /// Captures platform-channel calls (such as `SystemNavigator.pop`) for the

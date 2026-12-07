@@ -35,27 +35,33 @@ class _ClockLabelState extends State<ClockLabel> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          DateFormat.jm().format(_now),
-          style: const TextStyle(
-            fontWeight: FontWeight.w100,
-            color: Colors.white70,
-            fontSize: 15,
+    // Two lines in a 50 px tall bar: large text scales shrink the clock
+    // instead of overflowing the bar.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            DateFormat.jm().format(_now),
+            style: const TextStyle(
+              fontWeight: FontWeight.w100,
+              color: Colors.white70,
+              fontSize: 15,
+            ),
           ),
-        ),
-        Text(
-          DateFormat.yMMMd().format(_now),
-          style: const TextStyle(
-            fontWeight: FontWeight.w100,
-            color: Colors.grey,
-            fontSize: 15,
+          Text(
+            DateFormat.yMMMd().format(_now),
+            style: const TextStyle(
+              fontWeight: FontWeight.w100,
+              color: Colors.grey,
+              fontSize: 15,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

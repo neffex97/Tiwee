@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:line_icons/line_icons.dart';
-import 'package:tiwee/presentation/shell/shell_menu_button.dart';
 
 class MainAppbar extends StatelessWidget {
   const MainAppbar({
@@ -14,21 +13,18 @@ class MainAppbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final showMenuButton = ShellMenuButton.isShown(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          // Reserve space for the menu button when shown, the 50px logo, 5px
-          // gap, and 16px VerticalDivider so narrow screens scale the
-          // title/clock cleanly instead of wrapping into tall overflow columns
-          // under large text scales.
-          final reserved = 71 + (showMenuButton ? kMinInteractiveDimension : 0);
+          // Reserve space for the 50px logo, 5px gap, and 16px VerticalDivider
+          // so narrow screens scale the title/clock cleanly instead of
+          // wrapping into tall overflow columns under large text scales.
+          const reserved = 71;
           final remaining =
               (constraints.maxWidth - reserved).clamp(0.0, double.infinity);
           return Row(
             children: [
-              const ShellMenuButton(),
               Container(
                 width: 50,
                 height: 50,

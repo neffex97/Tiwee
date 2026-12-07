@@ -11,8 +11,8 @@ import 'package:tiwee/core/utils/show_snackbar.dart';
 import 'package:tiwee/core/utils/sleep_timer.dart';
 import 'package:tiwee/gen/assets.gen.dart';
 import 'package:tiwee/presentation/screens/home/parental_control_page.dart';
-import 'package:tiwee/presentation/widgets/clock_label.dart';
-import 'package:tiwee/presentation/widgets/main_appbar.dart';
+import 'package:tiwee/presentation/shell/app_menu.dart';
+import 'package:tiwee/presentation/widgets/app_top_bar.dart';
 import 'package:tiwee/presentation/widgets/setting/setting_card.dart';
 import 'package:tiwee/presentation/widgets/setting/sleep_timer_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -30,16 +30,29 @@ const ColorFilter _greenSvgFilter = ColorFilter.mode(
 /// Height of the short, wide tiles (links and the update row).
 const double _kShortTileExtent = 68;
 
-/// [Setting] as a pushed page, for navigation from the drawer.
+/// [Setting] under the shared top bar, pushed over Home.
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const SafeArea(child: Scaffold(body: Setting()));
+    return const SafeArea(
+      child: Scaffold(
+        body: Column(
+          children: [
+            AppTopBar(
+              title: Text('Settings', style: kAppTopBarTitleStyle),
+              current: AppMenuItem.settings,
+            ),
+            Expanded(child: Setting()),
+          ],
+        ),
+      ),
+    );
   }
 }
 
+/// The settings tiles; [SettingsPage] puts them under the top bar.
 class Setting extends ConsumerWidget {
   const Setting({super.key});
 
@@ -109,7 +122,6 @@ class Setting extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
         child: Column(
           children: [
-            const MainAppbar(widget: ClockLabel()),
             const SizedBox(height: 30),
             Expanded(
               child: Center(

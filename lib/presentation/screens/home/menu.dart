@@ -13,12 +13,12 @@ import 'package:tiwee/presentation/screens/home/playlist_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/sorted_by_category_page.dart';
 import 'package:tiwee/presentation/screens/home/sorted_by_country_page.dart';
 import 'package:tiwee/presentation/shell/window_class.dart';
-import 'package:tiwee/presentation/widgets/clock_label.dart';
 import 'package:tiwee/presentation/widgets/error_view.dart';
 import 'package:tiwee/presentation/widgets/focusable_tile.dart';
 import 'package:tiwee/presentation/widgets/home_page_widget/big_card_channel.dart';
-import 'package:tiwee/presentation/widgets/main_appbar.dart';
 
+/// The Home card grid: Live Tv, one card per imported playlist, then the
+/// category cards. The header (top bar) belongs to the page around it.
 class Menu extends ConsumerWidget {
   const Menu({super.key});
 
@@ -42,7 +42,6 @@ class Menu extends ConsumerWidget {
         ),
         child: Column(
           children: [
-            const MainAppbar(widget: ClockLabel()),
             SizedBox(height: topGap),
             Expanded(
               child: _MenuGrid(
