@@ -18,6 +18,7 @@ import 'package:tiwee/presentation/screens/home/menu.dart';
 import 'package:tiwee/presentation/screens/home/playlists_page.dart';
 import 'package:tiwee/presentation/screens/home/saved_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/setting.dart';
+import 'package:tiwee/presentation/shell/window_class.dart';
 import 'package:tiwee/presentation/widgets/app_top_bar.dart';
 import 'package:tiwee/presentation/widgets/clock_label.dart';
 import 'package:tiwee/presentation/widgets/focusable_tile.dart';
@@ -309,6 +310,27 @@ void main() {
         expect(find.byType(AppTopBar), findsOneWidget);
         expect(find.byType(NavigationBar), findsNothing);
         expect(find.byType(Drawer), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'at 2560x1440 the grid and shortcut column stay within the centred '
+      'content width while the top bar spans the window',
+      (tester) async {
+        const size = Size(2560, 1440);
+        await _pumpHome(tester, size: size);
+
+        const left = (2560 - kContentMaxWidth) / 2;
+        const right = left + kContentMaxWidth;
+        final grid = tester.getRect(find.byType(GridView));
+        expect(grid.left, greaterThanOrEqualTo(left - 0.5));
+        for (final name in _shortcutNames) {
+          final rect = tester.getRect(_shortcut(name));
+          expect(rect.left, greaterThanOrEqualTo(grid.right), reason: name);
+          expect(rect.right, lessThanOrEqualTo(right + 0.5), reason: name);
+        }
+        expect(tester.getRect(find.byType(AppTopBar)).width, size.width);
+        expect(tester.takeException(), isNull);
       },
     );
 
@@ -1229,9 +1251,21 @@ void main() {
               ),
             );
             final lineTops = {for (final box in boxes) box.top};
-            expect(lineTops, hasLength(lessThanOrEqualTo(1)));
-            // One line of the 21 px title at scale 2 is well under 84 px.
-            expect(tester.getSize(title).height, lessThan(21 * 2 * 2));
+            // A 21 px title at text scale 2 is 42 px a line: one line only.
+            expect(
+              tester.getSize(title).height,
+              lessThan(2 * 21 * 2),
+              reason: 'Title wrapped onto lines',
+            );
+            if (size.width >= 568) {
+              expect(boxes, isNotEmpty, reason: 'some of the title is shown');
+              expect(lineTops, hasLength(1), reason: 'Title wrapped onto lines');
+            } else {
+              // At 320 wide the shared bar's logo, name, divider, bell and
+              // menu leave the title about 35 px: in the test font (one
+              // glyph is 42 px at this scale) only the ellipsis fits.
+              expect(lineTops.length, lessThanOrEqualTo(1));
+            }
           }
 
           await tester.binding.handlePopRoute();
