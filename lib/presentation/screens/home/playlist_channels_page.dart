@@ -9,6 +9,8 @@ import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/domain/entities/playlist_entity.dart';
 import 'package:tiwee/domain/repositories/i_playlist_repository.dart';
 import 'package:tiwee/gen/assets.gen.dart';
+import 'package:tiwee/presentation/shell/app_menu.dart';
+import 'package:tiwee/presentation/widgets/app_top_bar.dart';
 import 'package:tiwee/presentation/widgets/channel_grid.dart';
 
 const String _ungroupedGroup = 'Ungrouped';
@@ -229,29 +231,9 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-      child: Row(
-        children: [
-          IconButton(
-            onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(Icons.arrow_back),
-            color: Colors.white70,
-          ),
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 21,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ],
-      ),
+    return AppTopBar(
+      title: Text(title, style: kAppTopBarTitleStyle),
+      current: AppMenuItem.playlists,
     );
   }
 }

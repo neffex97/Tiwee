@@ -25,6 +25,7 @@ import 'package:tiwee/presentation/screens/home/saved_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/setting.dart';
 import 'package:tiwee/presentation/screens/home/sorted_by_category_page.dart';
 import 'package:tiwee/presentation/screens/home/sorted_by_country_page.dart';
+import 'package:tiwee/presentation/widgets/app_top_bar.dart';
 import 'package:tiwee/presentation/widgets/channel_grid.dart';
 import 'package:tiwee/presentation/widgets/focusable_tile.dart';
 import 'package:tiwee/presentation/widgets/home_page_widget/big_card_channel.dart';
@@ -1232,6 +1233,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 400));
         await tester.pump(const Duration(milliseconds: 400));
 
+        expect(find.byType(SliverAppTopBar), findsOneWidget);
         expect(find.text('United States'), findsOneWidget);
         await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
         await tester.pumpAndSettle();
@@ -1279,6 +1281,7 @@ void main() {
 
         final title = find.text('Tiwee');
         expect(tester.getRect(title).top, greaterThanOrEqualTo(0));
+        expect(find.byType(SliverAppTopBar), findsOneWidget);
         expect(find.byType(SliverAppBar), findsOneWidget);
 
         // Scroll the page content up: header, country picker and the Fav/All
@@ -1433,11 +1436,28 @@ void main() {
         );
         expect(favTile, findsOneWidget);
 
-        // Tab to the carousel flag first and verify Enter does not push a route.
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await tester.pump();
-        final firstFocused = FocusManager.instance.primaryFocus?.context;
-        expect(firstFocused, isNotNull);
+        // Tab past the top bar's bell and menu buttons to the carousel flag
+        // and verify Enter does not push a route.
+        final flagElement = tester.element(flagTile);
+        var flagSteps = 0;
+        while (flagSteps < 10) {
+          final focused = FocusManager.instance.primaryFocus?.context;
+          if (focused != null) {
+            var insideFlag = false;
+            focused.visitAncestorElements((ancestor) {
+              if (ancestor == flagElement) {
+                insideFlag = true;
+                return false;
+              }
+              return true;
+            });
+            if (insideFlag) break;
+          }
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          flagSteps++;
+        }
+        expect(flagSteps, lessThan(10));
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await tester.pump();
         expect(observer.pushCount, 0);

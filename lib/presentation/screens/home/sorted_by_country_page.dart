@@ -10,10 +10,10 @@ import 'package:tiwee/gen/assets.gen.dart';
 import 'package:tiwee/presentation/screens/home/all_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/country_channels.dart';
 import 'package:tiwee/presentation/screens/home/saved_channels_page.dart';
+import 'package:tiwee/presentation/widgets/app_top_bar.dart';
 import 'package:tiwee/presentation/widgets/channel_grid.dart';
 import 'package:tiwee/presentation/widgets/error_view.dart';
 import 'package:tiwee/presentation/widgets/focusable_tile.dart';
-import 'package:tiwee/presentation/widgets/main_appbar.dart';
 import 'package:tiwee/presentation/widgets/sorted_by_category_widget/fav_all_card.dart';
 
 /// Index of the highlighted country in the carousel.
@@ -84,7 +84,7 @@ class SortedByCountryPage extends ConsumerWidget {
                   physics: const BouncingScrollPhysics(),
                   scrollCacheExtent: const ScrollCacheExtent.pixels(600),
                   slivers: [
-                    const MainSliverAppBar(widget: _LiveTvTitle()),
+                    const SliverAppTopBar(title: _LiveTvTitle()),
                     if (entries.isEmpty)
                       const SliverFillRemaining(
                         hasScrollBody: false,
@@ -184,40 +184,44 @@ class _PinnedRowDelegate extends SliverPersistentHeaderDelegate {
       child != oldDelegate.child;
 }
 
+/// The red "Live" pill and the word "Tv". It scales down rather than
+/// truncating, so large text on a narrow bar keeps both parts readable.
 class _LiveTvTitle extends StatelessWidget {
   const _LiveTvTitle();
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(9),
-            color: Colors.red,
-          ),
-          child: const Padding(
-            padding: EdgeInsets.symmetric(vertical: 1, horizontal: 7),
-            child: Text(
-              'Live',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(9),
+              color: Colors.red,
+            ),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(vertical: 1, horizontal: 7),
+              child: Text(
+                'Live',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
               ),
             ),
           ),
-        ),
-        const SizedBox(width: 8),
-        const Flexible(
-          child: Text(
+          const SizedBox(width: 8),
+          const Text(
             'Tv',
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 20, color: Colors.white),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

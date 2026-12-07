@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
 import 'package:tiwee/gen/assets.gen.dart';
+import 'package:tiwee/presentation/widgets/app_top_bar.dart';
 import 'package:tiwee/presentation/widgets/channel_grid.dart';
 import 'package:tiwee/presentation/widgets/error_view.dart';
 
@@ -33,29 +34,28 @@ class _AllChannelsPageState extends ConsumerState<AllChannelsPage> {
 
     return SafeArea(
       child: Scaffold(
-        body: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(Icons.arrow_back),
-                    color: Colors.white70,
-                  ),
-                  Expanded(
-                    child: TextField(
+        body: Column(
+          children: [
+            const AppTopBar(
+              title: Text('All channels', style: kAppTopBarTitleStyle),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Column(
+                  children: [
+                    TextField(
                       controller: _searchController,
                       textInputAction: TextInputAction.search,
                       style: const TextStyle(color: Colors.white),
-                      onChanged:
-                          ref.read(channelQueryProvider.notifier).update,
+                      onChanged: ref.read(channelQueryProvider.notifier).update,
                       decoration: InputDecoration(
                         hintText: 'Search channels',
                         hintStyle: const TextStyle(color: Colors.white38),
-                        prefixIcon:
-                            const Icon(Icons.search, color: Colors.white38),
+                        prefixIcon: const Icon(
+                          Icons.search,
+                          color: Colors.white38,
+                        ),
                         suffixIcon: query.isEmpty
                             ? null
                             : IconButton(
@@ -76,36 +76,37 @@ class _AllChannelsPageState extends ConsumerState<AllChannelsPage> {
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Expanded(
-                child: channelsAsync.when(
-                  data: (channels) {
-                    if (channels.isEmpty) {
-                      return Center(
-                        child: Text(
-                          query.isEmpty
-                              ? 'No channels available'
-                              : 'Nothing matches "$query"',
-                          style: const TextStyle(color: Colors.white70),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: channelsAsync.when(
+                        data: (channels) {
+                          if (channels.isEmpty) {
+                            return Center(
+                              child: Text(
+                                query.isEmpty
+                                    ? 'No channels available'
+                                    : 'Nothing matches "$query"',
+                                style: const TextStyle(color: Colors.white70),
+                              ),
+                            );
+                          }
+                          return ChannelGrid(channels: channels);
+                        },
+                        error: (error, stackTrace) =>
+                            CatalogErrorView(error: error),
+                        loading: () => Center(
+                          child: SizedBox(
+                            width: 50,
+                            child: Assets.animation.loading.lottie(width: 60),
+                          ),
                         ),
-                      );
-                    }
-                    return ChannelGrid(channels: channels);
-                  },
-                  error: (error, stackTrace) => CatalogErrorView(error: error),
-                  loading: () => Center(
-                    child: SizedBox(
-                      width: 50,
-                      child: Assets.animation.loading.lottie(width: 60),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

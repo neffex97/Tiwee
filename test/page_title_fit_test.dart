@@ -4,9 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tiwee/domain/entities/playlist_entity.dart';
+import 'package:tiwee/presentation/screens/home/all_channels_page.dart';
+import 'package:tiwee/presentation/screens/home/country_channels.dart';
+import 'package:tiwee/presentation/screens/home/parental_control_page.dart';
+import 'package:tiwee/presentation/screens/home/playlist_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/playlists_page.dart';
 import 'package:tiwee/presentation/screens/home/saved_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/setting.dart';
+import 'package:tiwee/presentation/screens/home/sorted_by_category_page.dart';
+import 'package:tiwee/presentation/screens/home/sorted_by_country_page.dart';
 import 'package:tiwee/presentation/widgets/app_top_bar.dart';
 
 import 'helpers.dart';
@@ -41,10 +48,27 @@ Future<void> _loadRoboto() async {
   await loader.load();
 }
 
+final Playlist _playlist = Playlist(
+  id: 'p1',
+  name: 'My IPTV list',
+  url: 'https://example.com/list.m3u',
+  addedAt: DateTime.utc(2026, 12, 5, 10),
+  updatedAt: DateTime.utc(2026, 12, 5, 12),
+  channelCount: 1,
+);
+
 enum _Page {
   saved('Saved shows'),
   playlists('My playlists'),
-  settings('Settings');
+  settings('Settings'),
+  parental('Parental control'),
+  allChannels('All channels'),
+  category('Entertainment'),
+  countryChannels('United States'),
+  playlistChannels('My IPTV list'),
+  // The Live TV title is a red "Live" pill and the word "Tv": the word is
+  // what gets squeezed.
+  liveTv('Tv');
 
   const _Page(this.title);
 
@@ -54,6 +78,19 @@ enum _Page {
     _Page.saved => const SavedChannelsPage(),
     _Page.playlists => const PlaylistsPage(),
     _Page.settings => const SettingsPage(),
+    _Page.parental => const ParentalControlPage(),
+    _Page.allChannels => const AllChannelsPage(),
+    _Page.category => SortedByCategoryPage(
+      categoryId: 'general',
+      categoryTitle: title,
+      preloadedChannels: [fakeChannel('Alpha', 'US')],
+    ),
+    _Page.countryChannels => CountryChannels(
+      countryCode: 'US',
+      countryName: title,
+    ),
+    _Page.playlistChannels => PlaylistChannelsPage(playlist: _playlist),
+    _Page.liveTv => const SortedByCountryPage(allChannelsCount: 3),
   };
 }
 
@@ -79,16 +116,31 @@ Future<void> _pumpPage(
     preferences: await mockPreferences({
       'favourite_channel_ids': ['Alpha.us'],
     }),
-    playlistRepository: FakePlaylistRepository(),
+    playlistRepository: FakePlaylistRepository(
+      initialPlaylists: [_playlist],
+      initialEntries: {
+        'p1': const [
+          PlaylistEntry(
+            name: 'Goal TV',
+            url: 'https://example.com/goal.m3u8',
+            kind: MediaKind.live,
+          ),
+        ],
+      },
+    ),
+    channelRepository: FakeChannelRepository([fakeChannel('Alpha.us', 'US')]),
+    countryRepository: FakeCountryRepository(),
   );
   // Saved keeps a progress indicator spinning while its channels load, so
   // the page never settles; the header is laid out by now.
-  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
 }
 
 RenderParagraph _title(WidgetTester tester, _Page page) {
   final title = find.descendant(
-    of: find.byType(AppTopBar),
+    of: find.byWidgetPredicate(
+      (widget) => widget is AppTopBar || widget is SliverAppTopBar,
+    ),
     matching: find.text(page.title),
   );
   expect(title, findsOneWidget, reason: page.title);

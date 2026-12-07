@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tiwee/core/consts.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
+import 'package:tiwee/presentation/shell/app_menu.dart';
+import 'package:tiwee/presentation/widgets/app_top_bar.dart';
 
 /// Controls whether channels the API flags as adult reach the catalog.
 ///
@@ -19,97 +21,94 @@ class ParentalControlPage extends ConsumerWidget {
 
     return SafeArea(
       child: Scaffold(
-        body: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+        body: Column(
           children: [
-            Row(
-              children: [
-                IconButton(
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  icon: const Icon(Icons.arrow_back),
-                  color: Colors.white70,
-                ),
-                const Expanded(
-                  child: Text(
-                    'Parental control',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 21,
-                      fontWeight: FontWeight.bold,
+            const AppTopBar(
+              title: Text('Parental control', style: kAppTopBarTitleStyle),
+              current: AppMenuItem.parental,
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                children: [
+                  const SizedBox(height: 8),
+                  _Card(
+                    child: SwitchListTile(
+                      value: settings.allowAdultChannels,
+                      onChanged: (value) async {
+                        // The PIN guards both directions: without that, hiding the
+                        // channels again would be the only protected action.
+                        if (settings.hasPin &&
+                            !await _promptForPin(context, settings.pin!)) {
+                          return;
+                        }
+                        notifier.setAllowAdultChannels(allow: value);
+                      },
+                      title: const Text(
+                        'Show adult channels',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                      subtitle: Text(
+                        settings.allowAdultChannels
+                            ? 'Adult channels appear in every list.'
+                            : 'Adult channels are hidden everywhere.',
+                        style: const TextStyle(color: Colors.white54),
+                      ),
+                      activeThumbColor: kPurple,
                     ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            _Card(
-              child: SwitchListTile(
-                value: settings.allowAdultChannels,
-                onChanged: (value) async {
-                  // The PIN guards both directions: without that, hiding the
-                  // channels again would be the only protected action.
-                  if (settings.hasPin &&
-                      !await _promptForPin(context, settings.pin!)) {
-                    return;
-                  }
-                  notifier.setAllowAdultChannels(allow: value);
-                },
-                title: const Text(
-                  'Show adult channels',
-                  style: TextStyle(color: Colors.white),
-                ),
-                subtitle: Text(
-                  settings.allowAdultChannels
-                      ? 'Adult channels appear in every list.'
-                      : 'Adult channels are hidden everywhere.',
-                  style: const TextStyle(color: Colors.white54),
-                ),
-                activeThumbColor: kPurple,
-              ),
-            ),
-            const SizedBox(height: 12),
-            _Card(
-              child: ListTile(
-                title: Text(
-                  settings.hasPin ? 'Change PIN' : 'Set a PIN',
-                  style: const TextStyle(color: Colors.white),
-                ),
-                subtitle: Text(
-                  settings.hasPin
-                      ? 'A PIN is required to change the switch above.'
-                      : 'Without a PIN anyone can flip the switch above.',
-                  style: const TextStyle(color: Colors.white54),
-                ),
-                trailing: const Icon(Icons.lock_outline, color: Colors.white54),
-                onTap: () async {
-                  if (settings.hasPin &&
-                      !await _promptForPin(context, settings.pin!)) {
-                    return;
-                  }
-                  if (!context.mounted) return;
+                  const SizedBox(height: 12),
+                  _Card(
+                    child: ListTile(
+                      title: Text(
+                        settings.hasPin ? 'Change PIN' : 'Set a PIN',
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                      subtitle: Text(
+                        settings.hasPin
+                            ? 'A PIN is required to change the switch above.'
+                            : 'Without a PIN anyone can flip the switch above.',
+                        style: const TextStyle(color: Colors.white54),
+                      ),
+                      trailing: const Icon(
+                        Icons.lock_outline,
+                        color: Colors.white54,
+                      ),
+                      onTap: () async {
+                        if (settings.hasPin &&
+                            !await _promptForPin(context, settings.pin!)) {
+                          return;
+                        }
+                        if (!context.mounted) return;
 
-                  final pin = await _promptForNewPin(context);
-                  if (pin != null) notifier.setPin(pin);
-                },
+                        final pin = await _promptForNewPin(context);
+                        if (pin != null) notifier.setPin(pin);
+                      },
+                    ),
+                  ),
+                  if (settings.hasPin) ...[
+                    const SizedBox(height: 12),
+                    _Card(
+                      child: ListTile(
+                        title: const Text(
+                          'Remove PIN',
+                          style: TextStyle(color: Colors.white),
+                        ),
+                        trailing: const Icon(
+                          Icons.lock_open,
+                          color: Colors.white54,
+                        ),
+                        onTap: () async {
+                          if (await _promptForPin(context, settings.pin!)) {
+                            notifier.setPin(null);
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-            if (settings.hasPin) ...[
-              const SizedBox(height: 12),
-              _Card(
-                child: ListTile(
-                  title: const Text(
-                    'Remove PIN',
-                    style: TextStyle(color: Colors.white),
-                  ),
-                  trailing: const Icon(Icons.lock_open, color: Colors.white54),
-                  onTap: () async {
-                    if (await _promptForPin(context, settings.pin!)) {
-                      notifier.setPin(null);
-                    }
-                  },
-                ),
-              ),
-            ],
           ],
         ),
       ),
@@ -127,9 +126,9 @@ class ParentalControlPage extends ConsumerWidget {
 
     if (entered != expectedPin) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Wrong PIN')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Wrong PIN')));
       }
       return false;
     }
@@ -137,10 +136,10 @@ class ParentalControlPage extends ConsumerWidget {
   }
 
   Future<String?> _promptForNewPin(BuildContext context) => _showPinDialog(
-        context,
-        title: 'Choose a 4-digit PIN',
-        confirmLabel: 'Save',
-      );
+    context,
+    title: 'Choose a 4-digit PIN',
+    confirmLabel: 'Save',
+  );
 
   Future<String?> _showPinDialog(
     BuildContext context, {
@@ -149,10 +148,8 @@ class ParentalControlPage extends ConsumerWidget {
   }) {
     return showDialog<String>(
       context: context,
-      builder: (context) => _PinDialog(
-        title: title,
-        confirmLabel: confirmLabel,
-      ),
+      builder: (context) =>
+          _PinDialog(title: title, confirmLabel: confirmLabel),
     );
   }
 }

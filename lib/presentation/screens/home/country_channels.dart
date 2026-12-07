@@ -3,9 +3,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/gen/assets.gen.dart';
+import 'package:tiwee/presentation/widgets/app_top_bar.dart';
 import 'package:tiwee/presentation/widgets/channel_grid.dart';
 import 'package:tiwee/presentation/widgets/error_view.dart';
-import 'package:tiwee/presentation/widgets/main_appbar.dart';
 
 class CountryChannels extends ConsumerWidget {
   const CountryChannels({
@@ -25,7 +25,7 @@ class CountryChannels extends ConsumerWidget {
     final title = Text(
       countryName,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(color: Colors.white70),
+      style: kAppTopBarTitleStyle,
     );
 
     // Empty, loading and error states have nothing to scroll, so they keep the
@@ -33,7 +33,7 @@ class CountryChannels extends ConsumerWidget {
     // away with it.
     Widget withFixedHeader(Widget child) => Column(
           children: [
-            MainAppbar(widget: title),
+            AppTopBar(title: title),
             Expanded(child: child),
           ],
         );
@@ -58,7 +58,7 @@ class CountryChannels extends ConsumerWidget {
                 physics: const BouncingScrollPhysics(),
                 scrollCacheExtent: const ScrollCacheExtent.pixels(600),
                 slivers: [
-                  MainSliverAppBar(widget: title),
+                  SliverAppTopBar(title: title),
                   SliverChannelGrid(channels: channels),
                 ],
               ),

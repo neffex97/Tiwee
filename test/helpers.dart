@@ -7,6 +7,8 @@ import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/data/datasources/catalog_cache_store.dart';
 import 'package:tiwee/data/datasources/playlist_credential_store.dart';
 import 'package:tiwee/data/datasources/playlist_remote_data_source.dart';
+import 'package:tiwee/domain/entities/channel_entity.dart';
+import 'package:tiwee/domain/entities/country_entity.dart';
 import 'package:tiwee/domain/entities/playlist_credentials.dart';
 import 'package:tiwee/domain/entities/playlist_entity.dart';
 import 'package:tiwee/domain/repositories/i_channel_repository.dart';
@@ -44,6 +46,8 @@ Future<void> pumpApp(
   SharedPreferences? preferences,
   IPlaylistRepository? playlistRepository,
   PlaylistCredentialStore? playlistCredentialStore,
+  IChannelRepository? channelRepository,
+  ICountryRepository? countryRepository,
   bool wrapInScaffold = true,
 }) async {
   final prefs = preferences ?? await mockPreferences();
@@ -61,6 +65,10 @@ Future<void> pumpApp(
         ),
         if (playlistRepository != null)
           playlistRepositoryProvider.overrideWithValue(playlistRepository),
+        if (channelRepository != null)
+          channelRepositoryProvider.overrideWithValue(channelRepository),
+        if (countryRepository != null)
+          countryRepositoryProvider.overrideWithValue(countryRepository),
       ],
       child: MaterialApp(
         home: wrapInScaffold ? Scaffold(body: child) : child,
@@ -100,6 +108,56 @@ List<MethodCall> recordPlatformCalls(WidgetTester tester) {
     ),
   );
   return platformCalls;
+}
+
+/// A channel with one stream, for catalog fakes.
+ChannelEntity fakeChannel(String id, String country) => ChannelEntity(
+      id: id,
+      name: id,
+      altNames: const [],
+      country: country,
+      categories: const ['general'],
+      isNsfw: false,
+      streams: const [StreamEntity(url: 'https://a/live.m3u8', title: 'a')],
+    );
+
+/// [IChannelRepository] answering every query with the same [channels].
+class FakeChannelRepository implements IChannelRepository {
+  FakeChannelRepository(this.channels);
+
+  final List<ChannelEntity> channels;
+
+  @override
+  Future<List<ChannelEntity>> getChannels({bool includeNsfw = false}) async =>
+      channels;
+
+  @override
+  Future<List<ChannelEntity>> getChannelsByCategory(String categoryId) async =>
+      channels;
+
+  @override
+  Future<List<ChannelEntity>> getChannelsByCountry(String countryCode) async =>
+      channels;
+
+  @override
+  Future<ChannelEntity?> getChannelById(String channelId) async => null;
+
+  @override
+  Future<void> refresh() async {}
+}
+
+/// [ICountryRepository] knowing only the United States.
+class FakeCountryRepository implements ICountryRepository {
+  @override
+  Future<List<CountryEntity>> getCountries() async => const [
+        CountryEntity(name: 'United States', code: 'US', flag: '🇺🇸'),
+      ];
+
+  @override
+  Future<CountryEntity?> getCountryByCode(String countryCode) async => null;
+
+  @override
+  Future<void> refresh() async {}
 }
 
 /// Controllable remote data source for playlist repository and provider tests.

@@ -7,6 +7,7 @@ import 'package:tiwee/core/consts.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/gen/assets.gen.dart';
+import 'package:tiwee/presentation/widgets/app_top_bar.dart';
 import 'package:tiwee/presentation/widgets/channel_grid.dart';
 import 'package:tiwee/presentation/widgets/channel_logo.dart';
 import 'package:tiwee/presentation/widgets/channel_player.dart';
@@ -94,44 +95,34 @@ class _SortedByCategoryPageState extends ConsumerState<SortedByCategoryPage> {
                   ),
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      IconButton(
-                        onPressed: () => Navigator.of(context).maybePop(),
-                        icon: const Icon(Icons.arrow_back),
-                        color: Colors.white70,
-                      ),
-                      Expanded(
-                        child: Text(
-                          widget.categoryTitle,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 21,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        '${channels.length} channels',
-                        style: const TextStyle(color: Colors.grey),
-                      ),
-                    ],
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppTopBar(
+                  title: Text(
+                    widget.categoryTitle,
+                    style: kAppTopBarTitleStyle,
                   ),
-                  const SizedBox(height: 8),
-                  Expanded(
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: Text(
+                    '${channels.length} channels',
+                    style: const TextStyle(color: Colors.grey),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
                     child:
-                        MediaQuery.orientationOf(context) == Orientation.portrait
-                            ? _buildGrid(channels)
-                            : _buildPreviewAndCarousel(channels, selectedIndex),
+                        MediaQuery.orientationOf(context) ==
+                            Orientation.portrait
+                        ? _buildGrid(channels)
+                        : _buildPreviewAndCarousel(channels, selectedIndex),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ],
         ),
