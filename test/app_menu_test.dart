@@ -16,7 +16,6 @@ Playlist _playlist(String id) => Playlist(
 
 Future<void> _pumpMenu(
   WidgetTester tester, {
-  bool expanded = true,
   ValueChanged<AppMenuItem>? onItemTap,
   FakePlaylistRepository? repo,
   AppMenuItem? current,
@@ -24,7 +23,6 @@ Future<void> _pumpMenu(
   return pumpApp(
     tester,
     AppMenuList(
-      expanded: expanded,
       onItemTap: onItemTap ?? (_) {},
       current: current,
     ),
@@ -147,16 +145,6 @@ void main() {
         ),
         findsNothing,
       );
-    });
-
-    testWidgets('collapsed shows icons with tooltips and no labels', (
-      tester,
-    ) async {
-      await _pumpMenu(tester, expanded: false);
-
-      expect(find.text('Saved'), findsNothing);
-      expect(find.byTooltip('Saved'), findsOneWidget);
-      expect(find.byTooltip('Sleep timer'), findsOneWidget);
     });
   });
 }

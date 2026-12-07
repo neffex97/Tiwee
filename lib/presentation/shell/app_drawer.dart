@@ -79,7 +79,6 @@ class _AppDrawer extends StatelessWidget {
           // The drawer hugs the leading edge: the opposite inset is not its.
           right: false,
           child: AppMenuList(
-            expanded: true,
             current: current,
             onItemTap: onItemTap,
           ),

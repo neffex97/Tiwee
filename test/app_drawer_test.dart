@@ -271,6 +271,14 @@ void main() {
 
       expect(find.byType(ParentalControlPage), findsOneWidget);
       expect(_page('A'), findsOneWidget);
+
+      // Back closes Parental control and shows page A again, drawer closed.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(ParentalControlPage), findsNothing);
+      expect(find.byKey(const Key('app-drawer')), findsNothing);
+      expect(find.text('page A'), findsOneWidget);
+      expect(find.text('page Home'), findsNothing);
     });
 
     testWidgets('current marks only that item as selected', (tester) async {

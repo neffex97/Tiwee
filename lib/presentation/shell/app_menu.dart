@@ -134,18 +134,9 @@ Future<void> _openOverHome(BuildContext context, Widget page) {
 }
 
 /// The scrollable list of [AppMenuItem]s shown in the drawer.
-///
-/// When [expanded] is false only icons are shown, each with a tooltip and
-/// semantics label.
-class AppMenuList extends ConsumerStatefulWidget {
-  const AppMenuList({
-    required this.expanded,
-    required this.onItemTap,
-    this.current,
-    super.key,
-  });
+class AppMenuList extends ConsumerWidget {
+  const AppMenuList({required this.onItemTap, this.current, super.key});
 
-  final bool expanded;
   final ValueChanged<AppMenuItem> onItemTap;
 
   /// The entry of the page being shown, marked selected. When null nothing is
@@ -153,21 +144,7 @@ class AppMenuList extends ConsumerStatefulWidget {
   final AppMenuItem? current;
 
   @override
-  ConsumerState<AppMenuList> createState() => _AppMenuListState();
-}
-
-class _AppMenuListState extends ConsumerState<AppMenuList> {
-  /// One per entry, so a long press anywhere on a collapsed tile can show
-  /// the label tooltip that otherwise only the 24 px icon would trigger.
-  final Map<AppMenuItem, GlobalKey<TooltipState>> _tooltipKeys = {
-    for (final item in AppMenuItem.values) item: GlobalKey<TooltipState>(),
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final expanded = widget.expanded;
-    final onItemTap = widget.onItemTap;
-    final current = widget.current;
+  Widget build(BuildContext context, WidgetRef ref) {
     final savedCount = ref.watch(favouritesProvider.select((s) => s.length));
     final playlistCount = ref.watch(
       visiblePlaylistsProvider.select((list) => list.length),
@@ -181,38 +158,17 @@ class _AppMenuListState extends ConsumerState<AppMenuList> {
         _ => 0,
       };
       final icon = Icon(selected ? item.selectedIcon : item.icon);
-      final badged = count > 0 ? Badge.count(count: count, child: icon) : icon;
-      // Expanded and collapsed tiles have the same widget types down to the
-      // ListTile, so flipping [expanded] updates the tile in place and a
-      // focused tile keeps its focus. Only the leading icon gains a tooltip,
-      // and Semantics gains a label, when the label text is not shown.
-      return Semantics(
-        label: expanded ? null : item.label,
-        child: ListTile(
-          key: Key('menu-item-${item.name}'),
-          selected: selected,
-          selectedColor: Colors.white,
-          selectedTileColor: context.colors.card,
-          iconColor: Colors.white70,
-          textColor: Colors.white70,
-          // The same start inset in both modes keeps the icon in place when
-          // the list switches between them.
-          contentPadding: const EdgeInsetsDirectional.only(start: 24, end: 16),
-          leading: expanded
-              ? badged
-              : Tooltip(
-                  key: _tooltipKeys[item],
-                  message: item.label,
-                  excludeFromSemantics: true,
-                  child: badged,
-                ),
-          title: expanded ? Text(item.label) : null,
-          onTap: () => onItemTap(item),
-          // Touch has no hover: a long press on any part of a collapsed tile
-          // shows its label. Expanded, there is no tooltip to show.
-          onLongPress: () =>
-              _tooltipKeys[item]?.currentState?.ensureTooltipVisible(),
-        ),
+      return ListTile(
+        key: Key('menu-item-${item.name}'),
+        selected: selected,
+        selectedColor: Colors.white,
+        selectedTileColor: context.colors.card,
+        iconColor: Colors.white70,
+        textColor: Colors.white70,
+        contentPadding: const EdgeInsetsDirectional.only(start: 24, end: 16),
+        leading: count > 0 ? Badge.count(count: count, child: icon) : icon,
+        title: Text(item.label),
+        onTap: () => onItemTap(item),
       );
     }
 
