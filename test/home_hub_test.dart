@@ -50,6 +50,13 @@ const Key _drawer = Key('app-drawer');
 
 Finder _shortcut(String name) => find.byKey(Key('home-shortcut-$name'));
 
+/// The top-bar title of each page opened from a shortcut.
+const Map<String, String> _pageTitles = {
+  'saved': 'Saved shows',
+  'playlists': 'My playlists',
+  'settings': 'Settings',
+};
+
 const ChannelEntity _alpha = ChannelEntity(
   id: 'Alpha',
   name: 'Alpha',
@@ -976,10 +983,13 @@ void main() {
         find.descendant(of: bar, matching: find.text('Saved shows')),
         findsOneWidget,
       );
+      // Below 600 wide the action is an icon button with the label as its
+      // tooltip.
       expect(
-        find.descendant(of: bar, matching: find.text('Clear all')),
+        find.descendant(of: bar, matching: find.byTooltip('Clear all')),
         findsOneWidget,
       );
+      expect(find.text('Clear all'), findsNothing);
       expect(find.byIcon(Icons.arrow_back), findsNothing);
     });
 
@@ -1237,35 +1247,41 @@ void main() {
             reason: name,
           );
 
-          if (name == 'saved') {
-            // "Clear all" and the bar's buttons squeeze the title: it must
-            // truncate on one line, not wrap.
-            expect(find.text('Clear all'), findsOneWidget);
-            final title = find.text('Saved shows');
-            expect(title, findsOneWidget);
-            final paragraph = tester.renderObject<RenderParagraph>(title);
+          // Font-independent: the room the title gets. Whether the words fit
+          // in real text is measured in Roboto by page_title_fit_test.dart.
+          final title = find.descendant(
+            of: find.byType(AppTopBar),
+            matching: find.text(_pageTitles[name]!),
+          );
+          expect(title, findsOneWidget, reason: name);
+          final paragraph = tester.renderObject<RenderParagraph>(title);
+          if (size.width < 568) {
+            // Accepted: at 320 wide and text scale 2 the title may end in an
+            // ellipsis, but it keeps room for its first letters.
+            expect(
+              paragraph.constraints.maxWidth,
+              greaterThanOrEqualTo(60),
+              reason: name,
+            );
+          } else {
+            // 568x320 at text scale 2: some of the title is shown, on one line.
             final boxes = paragraph.getBoxesForSelection(
-              const TextSelection(
+              TextSelection(
                 baseOffset: 0,
-                extentOffset: 'Saved shows'.length,
+                extentOffset: _pageTitles[name]!.length,
               ),
             );
-            final lineTops = {for (final box in boxes) box.top};
-            // A 21 px title at text scale 2 is 42 px a line: one line only.
+            expect(boxes, isNotEmpty, reason: '$name: some of the title shown');
             expect(
-              tester.getSize(title).height,
-              lessThan(2 * 21 * 2),
-              reason: 'Title wrapped onto lines',
+              {for (final box in boxes) box.top},
+              hasLength(1),
+              reason: '$name: title wrapped onto lines',
             );
-            if (size.width >= 568) {
-              expect(boxes, isNotEmpty, reason: 'some of the title is shown');
-              expect(lineTops, hasLength(1), reason: 'Title wrapped onto lines');
-            } else {
-              // At 320 wide the shared bar's logo, name, divider, bell and
-              // menu leave the title about 35 px: in the test font (one
-              // glyph is 42 px at this scale) only the ellipsis fits.
-              expect(lineTops.length, lessThanOrEqualTo(1));
-            }
+          }
+          if (name == 'saved') {
+            // Below 600 wide Clear all is an icon button, so the title keeps
+            // the room.
+            expect(find.byTooltip('Clear all'), findsOneWidget);
           }
 
           await tester.binding.handlePopRoute();

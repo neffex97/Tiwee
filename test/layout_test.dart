@@ -910,7 +910,8 @@ void main() {
       );
 
       expect(find.text('Nothing saved yet'), findsOneWidget);
-      expect(find.text('Clear all'), findsNothing);
+      // Below 600 wide Clear all is an icon button with this tooltip.
+      expect(find.byTooltip('Clear all'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -927,7 +928,7 @@ void main() {
         }),
       );
 
-      expect(find.text('Clear all'), findsOneWidget);
+      expect(find.byTooltip('Clear all'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

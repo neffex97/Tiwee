@@ -24,17 +24,10 @@ class SavedChannelsPage extends ConsumerWidget {
           current: AppMenuItem.saved,
           actions: [
             if (savedCount > 0)
-              // Flexible so large text on a narrow phone truncates the label
-              // instead of overflowing the bar.
-              Flexible(
-                child: TextButton(
-                  onPressed: () => _confirmClear(context, ref),
-                  child: const Text(
-                    'Clear all',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
+              AppTopBarAction(
+                label: 'Clear all',
+                icon: Icons.delete_sweep_outlined,
+                onPressed: () => _confirmClear(context, ref),
               ),
           ],
         ),

@@ -25,6 +25,7 @@ Future<void> _pumpBar(
   double textScale = 1,
   AppMenuItem? current,
   Widget title = const Text('Live TV'),
+  List<Widget> actions = const [Icon(Icons.search, key: Key('extra-action'))],
 }) async {
   await pumpApp(
     tester,
@@ -39,7 +40,7 @@ Future<void> _pumpBar(
               AppTopBar(
                 title: title,
                 current: current,
-                actions: const [Icon(Icons.search, key: Key('extra-action'))],
+                actions: actions,
               ),
             ],
           ),
@@ -87,6 +88,72 @@ void main() {
       expect(find.byTooltip('Menu'), findsOneWidget);
       expect(tester.getSize(find.byType(AppTopBar)).height, kAppTopBarHeight);
     });
+
+    testWidgets('below 600 wide only the logo is shown, from 600 also the name', (
+      tester,
+    ) async {
+      await _pumpBar(tester, size: const Size(599, 800));
+      expect(find.byIcon(LineIcons.play), findsOneWidget);
+      expect(find.text('Tiwee'), findsNothing);
+      expect(find.byType(VerticalDivider), findsOneWidget);
+      expect(find.text('Live TV'), findsOneWidget);
+
+      await _pumpBar(tester, size: const Size(600, 800));
+      expect(find.byIcon(LineIcons.play), findsOneWidget);
+      expect(find.text('Tiwee'), findsOneWidget);
+    });
+
+    testWidgets(
+      'AppTopBarAction is an icon button with a tooltip below 600 wide '
+      'and a text button from 600',
+      (tester) async {
+        var taps = 0;
+        final actions = [
+          AppTopBarAction(
+            key: const Key('clear-action'),
+            label: 'Clear all',
+            icon: Icons.delete_sweep_outlined,
+            onPressed: () => taps++,
+          ),
+        ];
+
+        await _pumpBar(tester, size: const Size(599, 800), actions: actions);
+        final bar = find.byType(AppTopBar);
+        expect(
+          find.descendant(of: bar, matching: find.byTooltip('Clear all')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('clear-action')),
+            matching: find.byIcon(Icons.delete_sweep_outlined),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Clear all'), findsNothing);
+        // Screen readers announce the tooltip as the button's name.
+        final semantics = tester.ensureSemantics();
+        expect(
+          tester.getSemantics(find.byKey(const Key('clear-action'))),
+          isSemantics(tooltip: 'Clear all', isButton: true),
+        );
+        semantics.dispose();
+        await tester.tap(find.byKey(const Key('clear-action')));
+        expect(taps, 1);
+
+        await _pumpBar(tester, size: const Size(600, 800), actions: actions);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('clear-action')),
+            matching: find.widgetWithText(TextButton, 'Clear all'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byTooltip('Clear all'), findsNothing);
+        await tester.tap(find.byKey(const Key('clear-action')));
+        expect(taps, 2);
+      },
+    );
 
     testWidgets('the menu button opens the drawer and passes current', (
       tester,
@@ -245,7 +312,8 @@ void main() {
         ),
         surfaceSize: const Size(568, 320),
       );
-      final title = find.text('Tiwee');
+      // 568 wide is compact, so the bar shows the logo but not the name.
+      final title = find.text('Live TV');
       expect(title, findsOneWidget);
       expect(find.byType(SliverAppBar), findsOneWidget);
 

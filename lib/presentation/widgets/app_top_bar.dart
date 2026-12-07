@@ -5,6 +5,7 @@ import 'package:tiwee/core/app_notices.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
 import 'package:tiwee/presentation/shell/app_drawer.dart';
 import 'package:tiwee/presentation/shell/app_menu.dart';
+import 'package:tiwee/presentation/shell/window_class.dart';
 
 /// 50px logo plus the 10px vertical padding above and below it.
 const double kAppTopBarHeight = 70;
@@ -21,9 +22,19 @@ const double _horizontalPadding = 18;
 /// Logo, 5px gap and the 16px divider.
 const double _fixedWidth = 50 + 5 + 16;
 
+/// Below 600 wide the bar drops the app name and uses a smaller logo and
+/// padding, so the page title has the room: in Roboto "Saved shows" next to
+/// an action, the bell and the menu fits a 360 wide phone.
+const double _compactHorizontalPadding = 12;
+const double _compactLogoSize = 40;
+
 /// The header shared by every page: logo, app name, the page [title], then
 /// [actions], the notifications bell and the menu button that opens the
 /// drawer. [current] marks the page's entry in that drawer.
+///
+/// Below 600 wide (compact windows) the app name is left out and only the
+/// logo stands before the title. Page actions should be [AppTopBarAction]s,
+/// which turn into icon buttons there.
 class AppTopBar extends ConsumerWidget {
   const AppTopBar({
     required this.title,
@@ -99,9 +110,10 @@ class _TopBarContent extends ConsumerWidget {
     final hasNotices = ref.watch(
       appNoticesProvider.select((notices) => notices.isNotEmpty),
     );
+    final compact = windowClassOf(context) == WindowClass.compact;
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: _horizontalPadding,
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? _compactHorizontalPadding : _horizontalPadding,
         vertical: 10,
       ),
       child: LayoutBuilder(
@@ -114,11 +126,12 @@ class _TopBarContent extends ConsumerWidget {
                       _fixedWidth -
                       2 * kMinInteractiveDimension)
                   .clamp(0.0, double.infinity);
+          final logoSize = compact ? _compactLogoSize : 50.0;
           return Row(
             children: [
               Container(
-                width: 50,
-                height: 50,
+                width: logoSize,
+                height: logoSize,
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: LinearGradient(
@@ -129,26 +142,28 @@ class _TopBarContent extends ConsumerWidget {
                 ),
                 child: const Icon(LineIcons.play, color: Colors.white),
               ),
-              const SizedBox(width: 5),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: remaining * 0.4),
-                child: const FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Padding(
-                    padding: EdgeInsets.all(4),
-                    child: Text(
-                      'Tiwee',
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                        fontSize: 21,
+              if (!compact) ...[
+                const SizedBox(width: 5),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: remaining * 0.4),
+                  child: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: EdgeInsets.all(4),
+                      child: Text(
+                        'Tiwee',
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                          fontSize: 21,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
+              ],
               const SizedBox(
                 height: 35,
                 child: VerticalDivider(color: Colors.grey, thickness: 1),
@@ -192,6 +207,44 @@ class _TopBarContent extends ConsumerWidget {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// A page action for [AppTopBar.actions], such as Saved's Clear all.
+///
+/// From 600 wide it is a text button showing [label]. On compact windows it
+/// is an icon button with [label] as its tooltip and semantics label, so the
+/// page title keeps the room. Put it directly in the actions list: the text
+/// button is [Flexible], so large text truncates the label instead of
+/// overflowing the bar.
+class AppTopBarAction extends StatelessWidget {
+  const AppTopBarAction({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+    super.key,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    if (windowClassOf(context) == WindowClass.compact) {
+      return IconButton(
+        tooltip: label,
+        color: Colors.white,
+        onPressed: onPressed,
+        icon: Icon(icon),
+      );
+    }
+    return Flexible(
+      child: TextButton(
+        onPressed: onPressed,
+        child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
     );
   }
