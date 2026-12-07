@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:tiwee/core/app_notices.dart';
 import 'package:tiwee/core/consts.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
@@ -29,6 +30,14 @@ class PlaylistsPage extends ConsumerWidget {
     return fallback;
   }
 
+  /// Only the playlist's name: its URL and the error text can carry
+  /// credentials and must never reach a notice.
+  AppNotice _refreshFailedNotice(Playlist playlist) => AppNotice(
+        id: 'refresh-${playlist.id}',
+        title: 'Refresh failed',
+        message: '${playlist.name} could not be refreshed',
+      );
+
   Future<void> _refreshAll(
     BuildContext context,
     WidgetRef ref,
@@ -37,6 +46,7 @@ class PlaylistsPage extends ConsumerWidget {
     if (playlists.isEmpty) return;
 
     final notifier = ref.read(playlistsProvider.notifier);
+    final notices = ref.read(appNoticesProvider.notifier);
     var failureCount = 0;
     String? singleErrorMessage;
 
@@ -45,6 +55,7 @@ class PlaylistsPage extends ConsumerWidget {
         await notifier.refresh(playlist.id);
       } catch (error) {
         failureCount++;
+        notices.post(_refreshFailedNotice(playlist));
         singleErrorMessage = _friendlyError(
           error,
           fallback: 'Could not refresh playlist.',
@@ -65,9 +76,11 @@ class PlaylistsPage extends ConsumerWidget {
     WidgetRef ref,
     Playlist playlist,
   ) async {
+    final notices = ref.read(appNoticesProvider.notifier);
     try {
       await ref.read(playlistsProvider.notifier).refresh(playlist.id);
     } catch (error) {
+      notices.post(_refreshFailedNotice(playlist));
       if (context.mounted) {
         ShowSnackBar(
           context: context,

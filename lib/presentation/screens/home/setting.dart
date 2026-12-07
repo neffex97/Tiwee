@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:line_icons/line_icon.dart';
 import 'package:line_icons/line_icons.dart';
+import 'package:tiwee/core/app_notices.dart';
 import 'package:tiwee/core/consts.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
@@ -274,6 +275,14 @@ class _UpdateTileState extends ConsumerState<_UpdateTile> {
       ).show();
       return;
     }
+
+    ref.read(appNoticesProvider.notifier).post(
+          AppNotice(
+            id: 'update',
+            title: 'Update available',
+            message: 'Version ${status.latestVersion} is available',
+          ),
+        );
 
     await showDialog<void>(
       context: context,
