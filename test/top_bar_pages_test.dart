@@ -209,6 +209,19 @@ void main() {
     });
   });
 
+  group('Live TV', () {
+    testWidgets('top bar spans the window like on every other page', (
+      tester,
+    ) async {
+      await _pushPage(tester, const SortedByCountryPage(allChannelsCount: 3));
+
+      // The menu button ends at the bar's own 12px compact padding. Page
+      // padding around the scroll view used to push it 10px further in.
+      final menu = tester.getRect(find.byKey(const Key('top-bar-menu')));
+      expect(menu.right, _portrait.width - 12);
+    });
+  });
+
   group('All channels', () {
     testWidgets('keeps the search field directly under the titled bar', (
       tester,

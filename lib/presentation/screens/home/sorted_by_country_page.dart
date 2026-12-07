@@ -30,8 +30,8 @@ class CurrentIndexNotifier extends Notifier<int> {
 
 final currentIndexProvider =
     NotifierProvider.autoDispose<CurrentIndexNotifier, int>(
-  CurrentIndexNotifier.new,
-);
+      CurrentIndexNotifier.new,
+    );
 
 class SortedByCountryPage extends ConsumerWidget {
   const SortedByCountryPage({required this.allChannelsCount, super.key});
@@ -75,37 +75,37 @@ class SortedByCountryPage extends ConsumerWidget {
 
     return SafeArea(
       child: Scaffold(
-        body: Padding(
-          padding: const EdgeInsets.only(top: 10, left: 10, right: 10),
-          child: Column(
-            children: [
-              Expanded(
-                child: CustomScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  scrollCacheExtent: const ScrollCacheExtent.pixels(600),
-                  slivers: [
-                    const SliverAppTopBar(title: _LiveTvTitle()),
-                    if (entries.isEmpty)
-                      const SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(
-                          child: Text(
-                            'No countries available',
-                            style: TextStyle(color: Colors.white70),
-                          ),
+        // No padding around the scroll view: the top bar spans the window like
+        // on every other page, and the content below it keeps its own 10px
+        // side padding.
+        body: Column(
+          children: [
+            Expanded(
+              child: CustomScrollView(
+                physics: const BouncingScrollPhysics(),
+                scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+                slivers: [
+                  const SliverAppTopBar(title: _LiveTvTitle()),
+                  if (entries.isEmpty)
+                    const SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: Text(
+                          'No countries available',
+                          style: TextStyle(color: Colors.white70),
                         ),
-                      )
-                    else
-                      _CountryBrowser(
-                        entries: entries,
-                        pinnedHeader: isShort ? favAllRow : null,
                       ),
-                  ],
-                ),
+                    )
+                  else
+                    _CountryBrowser(
+                      entries: entries,
+                      pinnedHeader: isShort ? favAllRow : null,
+                    ),
+                ],
               ),
-              if (!isShort) favAllRow,
-            ],
-          ),
+            ),
+            if (!isShort) Padding(padding: _kPageSidePadding, child: favAllRow),
+          ],
         ),
       ),
     );
@@ -145,6 +145,9 @@ class SortedByCountryPage extends ConsumerWidget {
 /// and the Fav/All row moves to the top (same threshold the shell uses for its
 /// short-window rules).
 const double _kShortWindowMaxHeight = 480;
+
+/// Side padding of the page content below the top bar.
+const EdgeInsets _kPageSidePadding = EdgeInsets.symmetric(horizontal: 10);
 
 /// 50px [FavAllCard] plus the 8px padding above and below it in [_FavAllRow].
 const double _kFavAllRowExtent = 66;
@@ -303,8 +306,9 @@ class _CountryBrowserState extends ConsumerState<_CountryBrowser> {
   @override
   Widget build(BuildContext context) {
     // Clamped because the list can shrink under a stored index after a refresh.
-    final currentIndex =
-        ref.watch(currentIndexProvider).clamp(0, widget.entries.length - 1);
+    final currentIndex = ref
+        .watch(currentIndexProvider)
+        .clamp(0, widget.entries.length - 1);
     final selected = widget.entries[currentIndex];
 
     final header = Column(
@@ -364,9 +368,7 @@ class _CountryBrowserState extends ConsumerState<_CountryBrowser> {
           children: [
             Expanded(
               child: Text(
-                '${NumberFormat.decimalPattern().format(
-                  selected.channels.length,
-                )} channels',
+                '${NumberFormat.decimalPattern().format(selected.channels.length)} channels',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(color: Colors.grey, fontSize: 15),
@@ -391,19 +393,27 @@ class _CountryBrowserState extends ConsumerState<_CountryBrowser> {
 
     return SliverMainAxisGroup(
       slivers: [
-        SliverToBoxAdapter(child: header),
+        SliverToBoxAdapter(
+          child: Padding(padding: _kPageSidePadding, child: header),
+        ),
         if (widget.pinnedHeader != null)
           SliverPersistentHeader(
             pinned: true,
             delegate: _PinnedRowDelegate(
               extent: _kFavAllRowExtent,
               background: Theme.of(context).scaffoldBackgroundColor,
-              child: widget.pinnedHeader!,
+              child: Padding(
+                padding: _kPageSidePadding,
+                child: widget.pinnedHeader,
+              ),
             ),
           ),
-        SliverChannelGrid(
-          key: ValueKey(selected.code),
-          channels: selected.channels,
+        SliverPadding(
+          padding: _kPageSidePadding,
+          sliver: SliverChannelGrid(
+            key: ValueKey(selected.code),
+            channels: selected.channels,
+          ),
         ),
       ],
     );
@@ -432,7 +442,10 @@ String flagFromCode(String countryCode) {
   const letterA = 0x41;
   final first = countryCode.codeUnitAt(0) - letterA + base;
   final second = countryCode.codeUnitAt(1) - letterA + base;
-  if (first < base || first > base + 25 || second < base || second > base + 25) {
+  if (first < base ||
+      first > base + 25 ||
+      second < base ||
+      second > base + 25) {
     return '🏳️';
   }
 
