@@ -29,6 +29,16 @@ const ColorFilter _greenSvgFilter = ColorFilter.mode(
 /// Height of the short, wide tiles (links and the update row).
 const double _kShortTileExtent = 68;
 
+/// [Setting] as a pushed page, for navigation from the drawer.
+class SettingsPage extends StatelessWidget {
+  const SettingsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const SafeArea(child: Scaffold(body: Setting()));
+  }
+}
+
 class Setting extends ConsumerWidget {
   const Setting({super.key});
 

@@ -25,10 +25,15 @@ Future<void> _pumpMenu(
   bool expanded = true,
   ValueChanged<AppMenuItem>? onItemTap,
   FakePlaylistRepository? repo,
+  AppMenuItem? current,
 }) {
   return pumpApp(
     tester,
-    AppMenuList(expanded: expanded, onItemTap: onItemTap ?? (_) {}),
+    AppMenuList(
+      expanded: expanded,
+      onItemTap: onItemTap ?? (_) {},
+      current: current,
+    ),
     playlistRepository: repo ?? FakePlaylistRepository(),
     surfaceSize: const Size(400, 900),
   );
@@ -117,6 +122,20 @@ void main() {
       expect(tile('home').selected, isFalse);
       expect(tile('settings').selected, isTrue);
       expect(tile('addPlaylist').selected, isFalse);
+    });
+
+    testWidgets('current overrides the destination selection', (tester) async {
+      await _pumpMenu(tester, current: AppMenuItem.addPlaylist);
+
+      for (final item in AppMenuItem.values) {
+        expect(
+          tester
+              .widget<ListTile>(find.byKey(Key('menu-item-${item.name}')))
+              .selected,
+          item == AppMenuItem.addPlaylist,
+          reason: item.name,
+        );
+      }
     });
 
     testWidgets('tapping a tile reports the item', (tester) async {

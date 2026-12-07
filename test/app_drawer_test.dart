@@ -1,0 +1,413 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tiwee/presentation/screens/home/parental_control_page.dart';
+import 'package:tiwee/presentation/screens/home/playlists_page.dart';
+import 'package:tiwee/presentation/screens/home/saved_channels_page.dart';
+import 'package:tiwee/presentation/screens/home/setting.dart';
+import 'package:tiwee/presentation/shell/app_drawer.dart';
+import 'package:tiwee/presentation/shell/app_menu.dart';
+
+import 'helpers.dart';
+
+/// A page with a button that opens the drawer and one that pushes [next].
+class _TestPage extends ConsumerWidget {
+  const _TestPage(
+    this.name, {
+    this.next,
+    this.current,
+    this.direct = false,
+  });
+
+  final String name;
+
+  /// Adds one `open-<item>` button per entry that calls [openMenuItem].
+  final bool direct;
+  final _TestPage? next;
+  final AppMenuItem? current;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Scaffold(
+      key: Key('page-$name'),
+      body: Column(
+        children: [
+          Text('page $name'),
+          TextButton(
+            key: const Key('open-drawer'),
+            onPressed: () => showAppDrawer(context, ref, current: current),
+            child: const Text('menu'),
+          ),
+          if (direct)
+            for (final item in AppMenuItem.values)
+              TextButton(
+                key: Key('open-${item.name}'),
+                onPressed: () => openMenuItem(context, ref, item),
+                child: Text('open ${item.name}'),
+              ),
+          if (next != null)
+            TextButton(
+              key: const Key('push-next'),
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(builder: (_) => next!),
+              ),
+              child: const Text('next'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+Finder _page(String name) => find.byKey(Key('page-$name'), skipOffstage: false);
+
+Future<void> _pumpHome(
+  WidgetTester tester, {
+  _TestPage home = const _TestPage('Home'),
+  Size surfaceSize = const Size(400, 900),
+}) async {
+  await pumpApp(
+    tester,
+    home,
+    wrapInScaffold: false,
+    playlistRepository: FakePlaylistRepository(),
+    surfaceSize: surfaceSize,
+  );
+}
+
+Future<void> _openDrawer(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('open-drawer')).last);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _pushThrough(WidgetTester tester, int times) async {
+  for (var i = 0; i < times; i++) {
+    await tester.tap(find.byKey(const Key('push-next')).last);
+    await tester.pumpAndSettle();
+  }
+}
+
+const _stack = _TestPage(
+  'Home',
+  next: _TestPage('A', next: _TestPage('B', next: _TestPage('C'))),
+);
+
+ListTile _tile(WidgetTester tester, String name) =>
+    tester.widget<ListTile>(find.byKey(Key('menu-item-$name')));
+
+void main() {
+  group('showAppDrawer', () {
+    testWidgets('shows the seven labels in order and the divider', (
+      tester,
+    ) async {
+      await _pumpHome(tester);
+      await _openDrawer(tester);
+
+      expect(find.byKey(const Key('app-drawer')), findsOneWidget);
+      double? previousTop;
+      for (final label in [
+        'Home',
+        'Saved',
+        'Playlists',
+        'Add playlist',
+        'Parental control',
+        'Sleep timer',
+        'Settings',
+      ]) {
+        final finder = find.descendant(
+          of: find.byKey(const Key('app-drawer')),
+          matching: find.text(label),
+        );
+        expect(finder, findsOneWidget, reason: label);
+        final top = tester.getTopLeft(finder).dy;
+        if (previousTop != null) expect(top, greaterThan(previousTop));
+        previousTop = top;
+      }
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('app-drawer')),
+          matching: find.byType(Divider),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('is full height and capped at 320 wide, left aligned', (
+      tester,
+    ) async {
+      await _pumpHome(tester);
+      await _openDrawer(tester);
+
+      final rect = tester.getRect(find.byKey(const Key('app-drawer')));
+      expect(rect.left, 0);
+      expect(rect.width, 320);
+      expect(rect.height, 900);
+    });
+
+    testWidgets('is 85% of a narrow window', (tester) async {
+      await _pumpHome(tester, surfaceSize: const Size(300, 700));
+      await _openDrawer(tester);
+
+      final rect = tester.getRect(find.byKey(const Key('app-drawer')));
+      expect(rect.width, closeTo(255, 0.01));
+    });
+
+    testWidgets('Back closes it and leaves the page unchanged', (
+      tester,
+    ) async {
+      await _pumpHome(tester, home: _stack);
+      await _pushThrough(tester, 1);
+      await _openDrawer(tester);
+      expect(find.byKey(const Key('app-drawer')), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('app-drawer')), findsNothing);
+      expect(_page('A'), findsOneWidget);
+      expect(_page('Home'), findsOneWidget);
+    });
+
+    testWidgets('tapping the barrier closes it', (tester) async {
+      await _pumpHome(tester);
+      await _openDrawer(tester);
+
+      await tester.tapAt(const Offset(380, 450));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('app-drawer')), findsNothing);
+    });
+
+    testWidgets('Saved collapses the stack to [Home, SavedChannelsPage]', (
+      tester,
+    ) async {
+      await _pumpHome(tester, home: _stack);
+      await _pushThrough(tester, 3);
+      expect(_page('C'), findsOneWidget);
+
+      await _openDrawer(tester);
+      await tester.tap(find.byKey(const Key('menu-item-saved')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('app-drawer')), findsNothing);
+      expect(find.byType(SavedChannelsPage), findsOneWidget);
+      expect(_page('Home'), findsOneWidget);
+      expect(_page('A'), findsNothing);
+      expect(_page('B'), findsNothing);
+      expect(_page('C'), findsNothing);
+
+      // Back from the pushed page lands on Home, not on a stale page.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(SavedChannelsPage), findsNothing);
+      expect(_page('Home'), findsOneWidget);
+    });
+
+    testWidgets('Playlists and Settings replace the stack the same way', (
+      tester,
+    ) async {
+      await _pumpHome(tester, home: _stack);
+      await _pushThrough(tester, 2);
+
+      await _openDrawer(tester);
+      await tester.tap(find.byKey(const Key('menu-item-playlists')));
+      await tester.pumpAndSettle();
+      expect(find.byType(PlaylistsPage), findsOneWidget);
+      expect(_page('A'), findsNothing);
+      expect(_page('B'), findsNothing);
+
+      // The pushed page covers the Home buttons: pop back to reopen.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await _pushThrough(tester, 1);
+      await _openDrawer(tester);
+      await tester.tap(find.byKey(const Key('menu-item-settings')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsPage), findsOneWidget);
+      expect(find.byType(Setting), findsOneWidget);
+      expect(_page('A'), findsNothing);
+      expect(_page('Home'), findsOneWidget);
+    });
+
+    testWidgets('Home collapses the stack to [Home]', (tester) async {
+      await _pumpHome(tester, home: _stack);
+      await _pushThrough(tester, 3);
+
+      await _openDrawer(tester);
+      await tester.tap(find.byKey(const Key('menu-item-home')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('app-drawer')), findsNothing);
+      expect(_page('Home'), findsOneWidget);
+      expect(find.byType(_TestPage, skipOffstage: false), findsOneWidget);
+    });
+
+    testWidgets('Add playlist opens the dialog and keeps the page', (
+      tester,
+    ) async {
+      await _pumpHome(tester, home: _stack);
+      await _pushThrough(tester, 2);
+
+      await _openDrawer(tester);
+      await tester.tap(find.byKey(const Key('menu-item-addPlaylist')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('app-drawer')), findsNothing);
+      expect(find.byKey(const Key('add-playlist-url-field')), findsOneWidget);
+      expect(_page('B'), findsOneWidget);
+      expect(_page('A'), findsOneWidget);
+    });
+
+    testWidgets('Parental control pushes its page over the current one', (
+      tester,
+    ) async {
+      await _pumpHome(tester, home: _stack);
+      await _pushThrough(tester, 1);
+
+      await _openDrawer(tester);
+      await tester.tap(find.byKey(const Key('menu-item-parental')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ParentalControlPage), findsOneWidget);
+      expect(_page('A'), findsOneWidget);
+    });
+
+    testWidgets('current marks only that item as selected', (tester) async {
+      await _pumpHome(
+        tester,
+        home: const _TestPage('Home', current: AppMenuItem.settings),
+      );
+      await _openDrawer(tester);
+
+      for (final item in AppMenuItem.values) {
+        expect(
+          _tile(tester, item.name).selected,
+          item == AppMenuItem.settings,
+          reason: item.name,
+        );
+      }
+    });
+
+    testWidgets('without current the selection follows the destination', (
+      tester,
+    ) async {
+      await _pumpHome(tester);
+      await _openDrawer(tester);
+
+      expect(_tile(tester, 'home').selected, isTrue);
+      expect(_tile(tester, 'settings').selected, isFalse);
+    });
+
+    for (final size in const [Size(320, 568), Size(568, 320)]) {
+      testWidgets('survives ${size.width}x${size.height} at 2x text and '
+          'scrolls', (tester) async {
+        await _pumpHome(tester, surfaceSize: size);
+        await _openDrawer(tester);
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        final scrollable = tester.state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byKey(const Key('app-drawer')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        expect(scrollable.position.maxScrollExtent, greaterThan(0));
+
+        // Lazily built rows refine the extent as they appear: jump until
+        // the end is reached.
+        for (var i = 0; i < 3; i++) {
+          scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
+          await tester.pumpAndSettle();
+        }
+        final last = find.byKey(const Key('menu-item-settings'));
+        expect(last, findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expect(tester.getRect(last).bottom, lessThanOrEqualTo(size.height));
+      });
+    }
+
+    testWidgets('keyboard: arrows and Enter pick Sleep timer', (tester) async {
+      await _pumpHome(tester);
+      await _openDrawer(tester);
+
+      // Home, Saved, Playlists, Add playlist, Parental, Sleep timer.
+      for (var i = 0; i < 6; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('app-drawer')), findsNothing);
+      expect(find.text('Stop playback after'), findsOneWidget);
+    });
+  });
+
+  group('openMenuItem', () {
+    Future<void> openFrom(WidgetTester tester, AppMenuItem item) async {
+      await _pumpHome(
+        tester,
+        home: const _TestPage(
+          'Home',
+          next: _TestPage('A', next: _TestPage('B', direct: true)),
+        ),
+      );
+      await _pushThrough(tester, 2);
+      // Called straight from the page, which the call itself may pop.
+      await tester.tap(find.byKey(Key('open-${item.name}')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('home pops to the first route', (tester) async {
+      await openFrom(tester, AppMenuItem.home);
+      expect(_page('Home'), findsOneWidget);
+      expect(_page('A'), findsNothing);
+      expect(_page('B'), findsNothing);
+    });
+
+    for (final entry in {
+      AppMenuItem.saved: find.byType(SavedChannelsPage),
+      AppMenuItem.playlists: find.byType(PlaylistsPage),
+      AppMenuItem.settings: find.byType(SettingsPage),
+    }.entries) {
+      testWidgets('${entry.key.name} pushes one page over Home', (
+        tester,
+      ) async {
+        await openFrom(tester, entry.key);
+        expect(entry.value, findsOneWidget);
+        expect(_page('Home'), findsOneWidget);
+        expect(_page('A'), findsNothing);
+        expect(_page('B'), findsNothing);
+      });
+    }
+
+    testWidgets('addPlaylist opens the dialog and keeps the page', (
+      tester,
+    ) async {
+      await openFrom(tester, AppMenuItem.addPlaylist);
+      expect(find.byKey(const Key('add-playlist-url-field')), findsOneWidget);
+      expect(_page('B'), findsOneWidget);
+    });
+
+    testWidgets('parental pushes its page and keeps the stack', (tester) async {
+      await openFrom(tester, AppMenuItem.parental);
+      expect(find.byType(ParentalControlPage), findsOneWidget);
+      expect(_page('B'), findsOneWidget);
+      expect(_page('A'), findsOneWidget);
+    });
+
+    testWidgets('sleepTimer opens the picker and keeps the page', (
+      tester,
+    ) async {
+      await openFrom(tester, AppMenuItem.sleepTimer);
+      expect(find.text('Stop playback after'), findsOneWidget);
+      expect(_page('B'), findsOneWidget);
+    });
+  });
+}

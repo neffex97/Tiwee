@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
 import 'package:tiwee/presentation/screens/home/parental_control_page.dart';
+import 'package:tiwee/presentation/screens/home/playlists_page.dart';
+import 'package:tiwee/presentation/screens/home/saved_channels_page.dart';
+import 'package:tiwee/presentation/screens/home/setting.dart';
 import 'package:tiwee/presentation/shell/app_destination.dart';
 import 'package:tiwee/presentation/widgets/playlist/add_playlist_dialog.dart';
 import 'package:tiwee/presentation/widgets/setting/sleep_timer_picker.dart';
@@ -113,6 +116,49 @@ Future<void> activateMenuItem(
     ref.read(appDestinationProvider.notifier).select(destination);
     return;
   }
+  await _runAction(context, ref, item);
+}
+
+/// Opens [item] from the modal drawer: destinations replace the navigation
+/// stack, actions open on top of the current page.
+///
+/// Home pops back to the first route; Saved, Playlists and Settings pop back
+/// to it and push their page, so the stack is never deeper than
+/// `[Home, page]`. Add playlist, Parental control and Sleep timer leave the
+/// current page in place.
+///
+/// [context] must outlive the drawer that triggered the call (use the
+/// caller's context, not the drawer's). The navigator is captured before
+/// popping, since the page [context] belongs to may itself be popped.
+Future<void> openMenuItem(
+  BuildContext context,
+  WidgetRef ref,
+  AppMenuItem item,
+) async {
+  final Widget Function()? page = switch (item) {
+    AppMenuItem.saved => () => const SavedChannelsPage(),
+    AppMenuItem.playlists => () => const PlaylistsPage(),
+    AppMenuItem.settings => () => const SettingsPage(),
+    _ => null,
+  };
+  if (page == null) {
+    if (item == AppMenuItem.home) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      return;
+    }
+    return _runAction(context, ref, item);
+  }
+  final navigator = Navigator.of(context)
+    ..popUntil((route) => route.isFirst);
+  await navigator.push<void>(MaterialPageRoute<void>(builder: (_) => page()));
+}
+
+/// Runs the items that open a dialog, sheet or page over the current screen.
+Future<void> _runAction(
+  BuildContext context,
+  WidgetRef ref,
+  AppMenuItem item,
+) async {
   switch (item) {
     case AppMenuItem.addPlaylist:
       await showAddPlaylistDialog(context, ref);
@@ -138,11 +184,16 @@ class AppMenuList extends ConsumerStatefulWidget {
   const AppMenuList({
     required this.expanded,
     required this.onItemTap,
+    this.current,
     super.key,
   });
 
   final bool expanded;
   final ValueChanged<AppMenuItem> onItemTap;
+
+  /// The entry to mark selected. When null the selection follows the shell's
+  /// destination, which the side menu and the shell drawer rely on.
+  final AppMenuItem? current;
 
   @override
   ConsumerState<AppMenuList> createState() => _AppMenuListState();
@@ -159,14 +210,17 @@ class _AppMenuListState extends ConsumerState<AppMenuList> {
   Widget build(BuildContext context) {
     final expanded = widget.expanded;
     final onItemTap = widget.onItemTap;
-    final current = ref.watch(appDestinationProvider);
+    final current = widget.current;
+    final currentDestination = ref.watch(appDestinationProvider);
     final savedCount = ref.watch(favouritesProvider.select((s) => s.length));
     final playlistCount = ref.watch(
       visiblePlaylistsProvider.select((list) => list.length),
     );
 
     Widget tile(AppMenuItem item) {
-      final selected = item.destination == current;
+      final selected = current != null
+          ? item == current
+          : item.destination == currentDestination;
       final count = switch (item) {
         AppMenuItem.saved => savedCount,
         AppMenuItem.playlists => playlistCount,
