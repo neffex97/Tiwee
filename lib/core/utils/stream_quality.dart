@@ -4,16 +4,13 @@ const List<int> kQualityPresets = [720, 480, 360, 240];
 
 String qualityLabel(int maxHeight) => maxHeight == 0 ? 'Auto' : '${maxHeight}p';
 
+/// The order sources are tried in, starting at [start] and continuing down the
+/// list, then wrapping round to the ones before it. Trying the lighter sources
+/// that follow a fitting one first is what a poor connection wants.
 List<int> sourceOrder(int count, int start) {
   if (count <= 0) return const [];
-  final effectiveStart = (start >= 0 && start < count) ? start : 0;
-  final result = <int>[effectiveStart];
-  for (var i = 0; i < count; i++) {
-    if (i != effectiveStart) {
-      result.add(i);
-    }
-  }
-  return result;
+  final first = (start >= 0 && start < count) ? start : 0;
+  return [for (var k = 0; k < count; k++) (first + k) % count];
 }
 
 int startIndexForCap(List<StreamEntity> streams, int maxHeight) {

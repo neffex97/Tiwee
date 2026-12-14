@@ -4,7 +4,9 @@ import 'package:better_player/better_player.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/core/utils/sleep_timer.dart';
+import 'package:tiwee/core/utils/stream_quality.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/gen/assets.gen.dart';
 import 'package:tiwee/presentation/screens/home/player_controls.dart';
@@ -27,6 +29,10 @@ class Player extends ConsumerStatefulWidget {
 class _PlayerState extends ConsumerState<Player> {
   late BetterPlayerController _controller;
   late void Function(PlayerEvent) _controllerListener;
+  late List<int> _order;
+  int _pos = 0;
+  List<int> _trackHeights = const [];
+  List<PlayerAsmsTrack> _tracks = const [];
   int _attempt = 0;
   bool _exhausted = false;
   bool _inInitState = false;
@@ -46,7 +52,13 @@ class _PlayerState extends ConsumerState<Player> {
   void initState() {
     super.initState();
     _inInitState = true;
-    unawaited(_startAttempt(0));
+    final cap = ref.read(playerQualityProvider);
+    _order = sourceOrder(
+      widget.streams.length,
+      startIndexForCap(widget.streams, cap),
+    );
+    _pos = 0;
+    unawaited(_startAttempt(_order[0]));
     _inInitState = false;
     _showControls();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -164,6 +176,9 @@ class _PlayerState extends ConsumerState<Player> {
       });
     } else if (type == PlayerEventType.bufferingEnd ||
         type == PlayerEventType.initialized) {
+      if (type == PlayerEventType.initialized) {
+        _syncTracks();
+      }
       setState(() {
         _buffering = false;
       });
@@ -185,6 +200,8 @@ class _PlayerState extends ConsumerState<Player> {
     _playing = true;
     _buffering = true;
     _muted = false;
+    _tracks = const [];
+    _trackHeights = const [];
 
     unawaited(_startAttempt(nextIndex));
     if (!_inInitState && mounted) {
@@ -195,8 +212,8 @@ class _PlayerState extends ConsumerState<Player> {
   void _handleAttemptFailure(int failedAttempt) {
     if (!mounted || failedAttempt != _attempt) return;
 
-    final nextIndex = _sourceIndex + 1;
-    if (nextIndex >= widget.streams.length) {
+    final nextPos = _pos + 1;
+    if (nextPos >= _order.length) {
       _hideTimer?.cancel();
       if (_inInitState) {
         _exhausted = true;
@@ -210,17 +227,67 @@ class _PlayerState extends ConsumerState<Player> {
       return;
     }
 
+    _pos = nextPos;
+    final nextIndex = _order[nextPos];
     debugPrint(
-      'Tiwee: source failed, trying ${nextIndex + 1}/'
+      'Tiwee: source failed, trying ${nextPos + 1}/'
       '${widget.streams.length} for ${widget.title}',
     );
     _replaceController(nextIndex);
+  }
+
+  void _syncTracks() {
+    try {
+      _tracks = List.of(_controller.betterPlayerAsmsTracks);
+      _trackHeights = trackHeights(_tracks.map((t) => t.height));
+      _applyQuality();
+    } catch (_) {}
+  }
+
+  void _applyQuality() {
+    final cap = ref.read(playerQualityProvider);
+    if (!_controller.isEngineReady || _tracks.isEmpty) return;
+    try {
+      final target = targetHeight(_trackHeights, cap);
+      if (target == null) {
+        _controller.setTrack(PlayerAsmsTrack.defaultTrack());
+      } else {
+        PlayerAsmsTrack? bestTrack;
+        int highestBitrate = -1;
+        for (final track in _tracks) {
+          if (track.height == target) {
+            final bitrate = track.bitrate ?? 0;
+            if (bitrate > highestBitrate) {
+              highestBitrate = bitrate;
+              bestTrack = track;
+            }
+          }
+        }
+        if (bestTrack != null) {
+          _controller.setTrack(bestTrack);
+        }
+      }
+    } catch (_) {}
+  }
+
+  void _selectQuality(int h) {
+    ref.read(playerQualityProvider.notifier).select(h);
+    _applyQuality();
+    if (_trackHeights.isEmpty && h > 0) {
+      final best = startIndexForCap(widget.streams, h);
+      if (best != _sourceIndex) {
+        _switchSource(best);
+      }
+    }
+    _showControls();
   }
 
   void _switchSource(int index) {
     if (index < 0 || index >= widget.streams.length) return;
     if (index == _sourceIndex && !_exhausted) return;
     _exhausted = false;
+    _order = sourceOrder(widget.streams.length, index);
+    _pos = 0;
     _replaceController(index);
     _showControls();
   }
@@ -362,6 +429,10 @@ class _PlayerState extends ConsumerState<Player> {
                   sourceIndex: _sourceIndex,
                   sourceCount: widget.streams.length,
                   canRetry: _exhausted,
+                  qualityChoices: qualityChoices(_trackHeights),
+                  selectedQuality: ref.watch(playerQualityProvider),
+                  onSelectQuality: _selectQuality,
+                  sourceQualities: [for (final s in widget.streams) s.quality],
                   onBack: () => Navigator.of(context).maybePop(),
                   onTogglePlay: _togglePlay,
                   onToggleMute: _toggleMute,

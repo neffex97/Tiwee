@@ -6,9 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/core/utils/sleep_timer.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/presentation/screens/home/player.dart';
+import 'helpers.dart';
 
 class _FakeBetterPlayerPlatform extends BetterPlayerPlatform {
   final Map<int, StreamController<VideoEvent>> _controllers = {};
@@ -175,9 +178,13 @@ Future<void> _pushPlayer(
   WidgetTester tester, {
   required String title,
   required List<StreamEntity> streams,
+  Map<String, Object> prefsValues = const {},
+  SharedPreferences? preferences,
 }) async {
+  final prefs = preferences ?? await mockPreferences(prefsValues);
   await tester.pumpWidget(
     ProviderScope(
+      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
       child: MaterialApp(
         home: Builder(
           builder: (context) => Scaffold(
@@ -948,6 +955,130 @@ void main() {
         ),
         findsNothing,
       );
+    },
+  );
+
+  testWidgets(
+    'quality control tests: preference caps initial source, failover order, quality sheet selection, and source quality subtitles',
+    (tester) async {
+      final prefs = await mockPreferences({'player_max_height': 600});
+      final qualityStreams = [
+        const StreamEntity(
+          url: 'https://example.com/1080p.mp4',
+          title: 'HD',
+          quality: '1080p',
+        ),
+        const StreamEntity(
+          url: 'https://example.com/720p.mp4',
+          title: 'HD2',
+          quality: '720p',
+        ),
+        const StreamEntity(
+          url: 'https://example.com/480p.mp4',
+          title: 'SD',
+          quality: '480p',
+        ),
+      ];
+
+      final fake = _registerFakePlayer();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () {
+                    unawaited(
+                      Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => Player(
+                            title: 'Quality Test',
+                            streams: qualityStreams,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      // (a) First data source created is the 480p url (index 2)
+      expect(fake.createCount, 1);
+      expect(fake.dataSources[0].uri, 'https://example.com/480p.mp4');
+
+      fake.emitInitialized(1);
+      await _flushPlayerEngine(tester);
+
+      // Fail 480p -> next is 1080p (index 0), then 720p (index 1) according to order [2, 0, 1]
+      fake.emitError(1, PlatformException(code: 'ERR', message: '480p down'));
+      await _flushPlayerEngine(tester);
+      expect(fake.createCount, 2);
+      expect(fake.dataSources[1].uri, 'https://example.com/1080p.mp4');
+
+      fake.emitInitialized(2);
+      await _flushPlayerEngine(tester);
+      fake.emitError(2, PlatformException(code: 'ERR', message: '1080p down'));
+      await _flushPlayerEngine(tester);
+      expect(fake.createCount, 3);
+      expect(fake.dataSources[2].uri, 'https://example.com/720p.mp4');
+
+      // (b) With no pref (or pref 0), first data source is 1080p
+      await prefs.setInt('player_max_height', 0);
+      // Push another player without pref or with pref 0
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _flushPlayerEngine(tester);
+
+      final fake2 = _registerFakePlayer();
+      await _pushPlayer(
+        tester,
+        title: 'No Pref',
+        streams: qualityStreams,
+        preferences: prefs,
+      );
+      expect(fake2.createCount, 1);
+      expect(fake2.dataSources[0].uri, 'https://example.com/1080p.mp4');
+
+      fake2.emitInitialized(1);
+      await _flushPlayerEngine(tester);
+
+      // (c) Open gear sheet, tap '480p', checks preference and switch
+      await tester.tap(find.byKey(const Key('player-sources')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('480p'), findsWidgets);
+      await tester.tap(find.text('480p').first);
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(prefs.getInt('player_max_height'), 480);
+      expect(fake2.createCount, 2);
+      expect(fake2.dataSources[1].uri, 'https://example.com/480p.mp4');
+
+      // Tap 'Auto', stores 0
+      await tester.tap(find.byKey(const Key('player-sources')));
+      await tester.pump(const Duration(milliseconds: 400));
+      // The sheet scrolled to the focused 480p row; bring 'Auto' back in view.
+      await tester.ensureVisible(find.text('Auto'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Auto'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(prefs.getInt('player_max_height'), 0);
+
+      // (d) Sheet shows 'Quality' and source tiles show their quality subtitles
+      await tester.tap(find.byKey(const Key('player-sources')));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Quality'), findsOneWidget);
+      expect(find.text('1080p'), findsWidgets);
+      expect(find.text('720p'), findsWidgets);
+      expect(find.text('480p'), findsWidgets);
     },
   );
 }
