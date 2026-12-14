@@ -21,6 +21,10 @@ void main() {
           sourceIndex: 1,
           sourceCount: 3,
           canRetry: false,
+          qualityChoices: const [0, 720, 480],
+          selectedQuality: 0,
+          onSelectQuality: (_) {},
+          sourceQualities: const [],
           onBack: () {},
           onTogglePlay: () {},
           onToggleMute: () {},
@@ -48,6 +52,10 @@ void main() {
           sourceIndex: 0,
           sourceCount: 1,
           canRetry: false,
+          qualityChoices: const [0, 720],
+          selectedQuality: 0,
+          onSelectQuality: (_) {},
+          sourceQualities: const [],
           onBack: () {},
           onTogglePlay: () {},
           onToggleMute: () {},
@@ -59,7 +67,7 @@ void main() {
       );
       expect(find.text('Channel One'), findsOneWidget);
       expect(find.textContaining('Source'), findsNothing);
-      expect(find.byKey(const Key('player-sources')), findsNothing);
+      expect(find.byKey(const Key('player-sources')), findsOneWidget);
 
       // sourceCount: 1, canRetry: true
       await pumpApp(
@@ -73,6 +81,10 @@ void main() {
           sourceIndex: 0,
           sourceCount: 1,
           canRetry: true,
+          qualityChoices: const [0],
+          selectedQuality: 0,
+          onSelectQuality: (_) {},
+          sourceQualities: const [],
           onBack: () {},
           onTogglePlay: () {},
           onToggleMute: () {},
@@ -106,6 +118,10 @@ void main() {
           sourceIndex: 0,
           sourceCount: 2,
           canRetry: false,
+          qualityChoices: const [0],
+          selectedQuality: 0,
+          onSelectQuality: (_) {},
+          sourceQualities: const [],
           onBack: () => backTapped = true,
           onTogglePlay: () => playTapped = true,
           onToggleMute: () => muteTapped = true,
@@ -140,6 +156,10 @@ void main() {
           sourceIndex: 0,
           sourceCount: 2,
           canRetry: false,
+          qualityChoices: const [0],
+          selectedQuality: 0,
+          onSelectQuality: (_) {},
+          sourceQualities: const [],
           onBack: () {},
           onTogglePlay: () {},
           onToggleMute: () {},
@@ -172,6 +192,10 @@ void main() {
           sourceIndex: 0,
           sourceCount: 3,
           canRetry: false,
+          qualityChoices: const [0, 720],
+          selectedQuality: 0,
+          onSelectQuality: (_) {},
+          sourceQualities: const [],
           onBack: () {},
           onTogglePlay: () {},
           onToggleMute: () {},
@@ -212,6 +236,10 @@ void main() {
         sourceIndex: 0,
         sourceCount: 1,
         canRetry: false,
+        qualityChoices: const [0],
+        selectedQuality: 0,
+        onSelectQuality: (_) {},
+        sourceQualities: const [],
         onBack: () => backTapped = true,
         onTogglePlay: () {},
         onToggleMute: () {},
@@ -253,6 +281,10 @@ void main() {
                 sourceIndex: 1,
                 sourceCount: 3,
                 canRetry: true,
+                qualityChoices: const [0, 720, 480],
+                selectedQuality: 0,
+                onSelectQuality: (_) {},
+                sourceQualities: const ['720p', '480p', '360p'],
                 onBack: () {},
                 onTogglePlay: () {},
                 onToggleMute: () {},
@@ -289,6 +321,10 @@ void main() {
           sourceIndex: 0,
           sourceCount: 1,
           canRetry: false,
+          qualityChoices: const [0],
+          selectedQuality: 0,
+          onSelectQuality: (_) {},
+          sourceQualities: const [],
           onBack: () {},
           onTogglePlay: () => playTapped = true,
           onToggleMute: () => muteTapped = true,
@@ -337,6 +373,10 @@ void main() {
           sourceIndex: 0,
           sourceCount: 3,
           canRetry: false,
+          qualityChoices: const [0, 720],
+          selectedQuality: 0,
+          onSelectQuality: (_) {},
+          sourceQualities: const [],
           onBack: () {},
           onTogglePlay: () => playTapped = true,
           onToggleMute: () => muteTapped = true,
@@ -373,14 +413,18 @@ void main() {
       expect(find.text('Source 1'), findsOneWidget);
       expect(find.text('Source 2'), findsOneWidget);
 
-      // ArrowDown moves focus to Source 2, then Select selects it
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-      await tester.pump();
-
+      // Focus starts on the selected quality tile (Auto). Down through the
+      // other qualities (720p, 480p, 360p, 240p are not all listed here: only
+      // Auto and 720p), then Source 1 and Source 2: Select picks Source 2.
+      for (var i = 0; i < 3; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+      }
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await tester.pumpAndSettle();
 
       expect(selectedSource, 1);
+      expect(find.text('Source 2'), findsNothing, reason: 'sheet closed');
     },
   );
 
@@ -400,6 +444,10 @@ void main() {
           sourceIndex: 0,
           sourceCount: 1,
           canRetry: false,
+          qualityChoices: const [0],
+          selectedQuality: 0,
+          onSelectQuality: (_) {},
+          sourceQualities: const [],
           onBack: () {},
           onTogglePlay: () {},
           onToggleMute: () {},
@@ -426,6 +474,10 @@ void main() {
           sourceIndex: 0,
           sourceCount: 1,
           canRetry: false,
+          qualityChoices: const [0],
+          selectedQuality: 0,
+          onSelectQuality: (_) {},
+          sourceQualities: const [],
           onBack: () {},
           onTogglePlay: () {},
           onToggleMute: () {},
@@ -460,6 +512,10 @@ void main() {
         sourceIndex: 1,
         sourceCount: 3,
         canRetry: false,
+        qualityChoices: const [0],
+        selectedQuality: 0,
+        onSelectQuality: (_) {},
+        sourceQualities: const [],
         onBack: () {},
         onTogglePlay: () {},
         onToggleMute: () {},
@@ -496,6 +552,10 @@ void main() {
         sourceIndex: 0,
         sourceCount: 1,
         canRetry: false,
+        qualityChoices: const [0],
+        selectedQuality: 0,
+        onSelectQuality: (_) {},
+        sourceQualities: const [],
         onBack: () {},
         onTogglePlay: () {},
         onToggleMute: () {},
@@ -532,6 +592,10 @@ void main() {
           sourceIndex: 0,
           sourceCount: 3,
           canRetry: false,
+          qualityChoices: const [0],
+          selectedQuality: 0,
+          onSelectQuality: (_) {},
+          sourceQualities: const [],
           onBack: () {},
           onTogglePlay: () {},
           onToggleMute: () {},
@@ -564,6 +628,10 @@ void main() {
           sourceIndex: 0,
           sourceCount: 1,
           canRetry: false,
+          qualityChoices: const [0],
+          selectedQuality: 0,
+          onSelectQuality: (_) {},
+          sourceQualities: const [],
           onBack: () {},
           onTogglePlay: () {},
           onToggleMute: () {},
@@ -595,6 +663,10 @@ void main() {
         sourceIndex: 0,
         sourceCount: 3,
         canRetry: false,
+        qualityChoices: const [0],
+        selectedQuality: 0,
+        onSelectQuality: (_) {},
+        sourceQualities: const [],
         onBack: () {},
         onTogglePlay: () {},
         onToggleMute: () {},
@@ -610,4 +682,119 @@ void main() {
     expect(find.byKey(const Key('player-sources')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'gear sheet at sourceCount 1 shows Quality, Auto, 720p, and no Source header',
+    (tester) async {
+      await pumpApp(
+        tester,
+        PlayerControls(
+          title: 'Test',
+          visible: true,
+          playing: true,
+          buffering: false,
+          muted: false,
+          sourceIndex: 0,
+          sourceCount: 1,
+          canRetry: false,
+          qualityChoices: const [0, 720],
+          selectedQuality: 0,
+          onSelectQuality: (_) {},
+          sourceQualities: const [],
+          onBack: () {},
+          onTogglePlay: () {},
+          onToggleMute: () {},
+          onSelectSource: (_) {},
+          onInteraction: () {},
+          onSourcePickerChanged: (_) {},
+          playFocusNode: FocusNode(),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('player-sources')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Quality'), findsOneWidget);
+      expect(find.text('Auto'), findsOneWidget);
+      expect(find.text('720p'), findsOneWidget);
+      expect(find.text('Source'), findsNothing);
+    },
+  );
+
+  testWidgets('tapping 480p calls onSelectQuality(480) and closes sheet', (
+    tester,
+  ) async {
+    int? selectedQuality;
+
+    await pumpApp(
+      tester,
+      PlayerControls(
+        title: 'Test',
+        visible: true,
+        playing: true,
+        buffering: false,
+        muted: false,
+        sourceIndex: 0,
+        sourceCount: 1,
+        canRetry: false,
+        qualityChoices: const [0, 720, 480],
+        selectedQuality: 0,
+        onSelectQuality: (h) => selectedQuality = h,
+        sourceQualities: const [],
+        onBack: () {},
+        onTogglePlay: () {},
+        onToggleMute: () {},
+        onSelectSource: (_) {},
+        onInteraction: () {},
+        onSourcePickerChanged: (_) {},
+        playFocusNode: FocusNode(),
+      ),
+    );
+
+    await tester.tap(find.byKey(const Key('player-sources')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('480p'), findsOneWidget);
+    await tester.tap(find.text('480p'));
+    await tester.pumpAndSettle();
+
+    expect(selectedQuality, 480);
+    expect(find.text('480p'), findsNothing);
+  });
+
+  testWidgets(
+    'with sourceCount 2 and sourceQualities [720p, 480p] the tiles show those subtitles',
+    (tester) async {
+      await pumpApp(
+        tester,
+        PlayerControls(
+          title: 'Test',
+          visible: true,
+          playing: true,
+          buffering: false,
+          muted: false,
+          sourceIndex: 0,
+          sourceCount: 2,
+          canRetry: false,
+          qualityChoices: const [0, 720],
+          selectedQuality: 0,
+          onSelectQuality: (_) {},
+          sourceQualities: const ['720p', '480p'],
+          onBack: () {},
+          onTogglePlay: () {},
+          onToggleMute: () {},
+          onSelectSource: (_) {},
+          onInteraction: () {},
+          onSourcePickerChanged: (_) {},
+          playFocusNode: FocusNode(),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('player-sources')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('720p'), findsWidgets);
+      expect(find.text('480p'), findsOneWidget);
+    },
+  );
 }

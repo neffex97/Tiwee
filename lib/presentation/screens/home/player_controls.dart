@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:tiwee/core/consts.dart';
+import 'package:tiwee/core/utils/stream_quality.dart';
 
 /// IPTVify-style player controls overlay for full-screen channel playback.
 class PlayerControls extends StatelessWidget {
@@ -12,6 +13,10 @@ class PlayerControls extends StatelessWidget {
     required this.sourceIndex,
     required this.sourceCount,
     required this.canRetry,
+    required this.qualityChoices,
+    required this.selectedQuality,
+    required this.onSelectQuality,
+    required this.sourceQualities,
     required this.onBack,
     required this.onTogglePlay,
     required this.onToggleMute,
@@ -30,6 +35,10 @@ class PlayerControls extends StatelessWidget {
   final int sourceIndex;
   final int sourceCount;
   final bool canRetry;
+  final List<int> qualityChoices;
+  final int selectedQuality;
+  final ValueChanged<int> onSelectQuality;
+  final List<String?> sourceQualities;
   final VoidCallback onBack;
   final VoidCallback onTogglePlay;
   final VoidCallback onToggleMute;
@@ -83,32 +92,93 @@ class PlayerControls extends StatelessWidget {
     onSourcePickerChanged(true);
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: const Color(0xFF1B1633),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetContext) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (var i = 0; i < sourceCount; i++)
-              ListTile(
-                autofocus: i == sourceIndex,
-                title: Text(
-                  'Source ${i + 1}',
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.8,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 16, 20, 4),
+                child: Text(
+                  'Quality',
                   style: TextStyle(
-                    color: i == sourceIndex ? kPurple : Colors.white,
+                    color: Colors.white70,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.8,
                   ),
                 ),
-                trailing: i == sourceIndex
-                    ? const Icon(Icons.check, color: kPurple)
-                    : null,
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  onSelectSource(i);
-                },
               ),
-          ],
+              for (final h in qualityChoices)
+                ListTile(
+                  autofocus: h == selectedQuality,
+                  title: Text(
+                    qualityLabel(h),
+                    style: TextStyle(
+                      color: h == selectedQuality ? kPurple : Colors.white,
+                    ),
+                  ),
+                  trailing: h == selectedQuality
+                      ? const Icon(Icons.check, color: kPurple)
+                      : null,
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    onSelectQuality(h);
+                  },
+                ),
+              if (sourceCount > 1 || canRetry) ...[
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 16, 20, 4),
+                  child: Text(
+                    'Source',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                ),
+                for (var i = 0; i < sourceCount; i++)
+                  ListTile(
+                    title: Text(
+                      'Source ${i + 1}',
+                      style: TextStyle(
+                        color: i == sourceIndex ? kPurple : Colors.white,
+                      ),
+                    ),
+                    subtitle:
+                        (i < sourceQualities.length &&
+                            sourceQualities[i] != null &&
+                            sourceQualities[i]!.isNotEmpty)
+                        ? Text(
+                            sourceQualities[i]!,
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 12,
+                            ),
+                          )
+                        : null,
+                    trailing: i == sourceIndex
+                        ? const Icon(Icons.check, color: kPurple)
+                        : null,
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      onSelectSource(i);
+                    },
+                  ),
+              ],
+            ],
+          ),
         ),
       ),
     ).whenComplete(() {
@@ -257,21 +327,19 @@ class PlayerControls extends StatelessWidget {
                           key: const Key('player-info'),
                           onPressed: () => _showInfo(context),
                         ),
-                        if (sourceCount > 1 || canRetry) ...[
-                          SizedBox(width: elementGap),
-                          _RoundButton(
-                            size: 40,
-                            outlined: false,
-                            icon: const Icon(
-                              Icons.settings,
-                              color: Colors.white,
-                              size: 22,
-                            ),
-                            tooltip: 'Sources',
-                            key: const Key('player-sources'),
-                            onPressed: () => _showSources(context),
+                        SizedBox(width: elementGap),
+                        _RoundButton(
+                          size: 40,
+                          outlined: false,
+                          icon: const Icon(
+                            Icons.settings,
+                            color: Colors.white,
+                            size: 22,
                           ),
-                        ],
+                          tooltip: 'Settings',
+                          key: const Key('player-sources'),
+                          onPressed: () => _showSources(context),
+                        ),
                       ],
                     ),
                   ),
