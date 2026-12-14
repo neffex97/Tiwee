@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tiwee/core/consts.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
 import 'package:tiwee/presentation/screens/home/parental_control_page.dart';
@@ -128,20 +129,31 @@ Future<void> openMenuItem(
 
 /// Pops back to the first route (Home), then pushes [page] over it.
 Future<void> _openOverHome(BuildContext context, Widget page) {
-  final navigator = Navigator.of(context)
-    ..popUntil((route) => route.isFirst);
+  final navigator = Navigator.of(context)..popUntil((route) => route.isFirst);
   return navigator.push<void>(MaterialPageRoute<void>(builder: (_) => page));
 }
 
 /// The scrollable list of [AppMenuItem]s shown in the drawer.
+///
+/// Each entry is a rounded card with a round icon chip, like the shortcut
+/// chips on Home; the selected one is tinted purple. [header] scrolls with
+/// the entries so short windows keep every entry reachable.
 class AppMenuList extends ConsumerWidget {
-  const AppMenuList({required this.onItemTap, this.current, super.key});
+  const AppMenuList({
+    required this.onItemTap,
+    this.current,
+    this.header,
+    super.key,
+  });
 
   final ValueChanged<AppMenuItem> onItemTap;
 
   /// The entry of the page being shown, marked selected. When null nothing is
   /// selected.
   final AppMenuItem? current;
+
+  /// Shown above the entries.
+  final Widget? header;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -157,27 +169,101 @@ class AppMenuList extends ConsumerWidget {
         AppMenuItem.playlists => playlistCount,
         _ => 0,
       };
-      final icon = Icon(selected ? item.selectedIcon : item.icon);
-      return ListTile(
-        key: Key('menu-item-${item.name}'),
-        selected: selected,
-        selectedColor: Colors.white,
-        selectedTileColor: context.colors.card,
-        iconColor: Colors.white70,
-        textColor: Colors.white70,
-        contentPadding: const EdgeInsetsDirectional.only(start: 24, end: 16),
-        leading: count > 0 ? Badge.count(count: count, child: icon) : icon,
-        title: Text(item.label),
-        onTap: () => onItemTap(item),
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+        child: ListTile(
+          key: Key('menu-item-${item.name}'),
+          selected: selected,
+          selectedColor: Colors.white,
+          selectedTileColor: kPurple.withValues(alpha: 0.16),
+          tileColor: context.colors.card,
+          textColor: Colors.white70,
+          focusColor: Colors.white12,
+          visualDensity: const VisualDensity(vertical: -1),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: selected
+                ? BorderSide(color: kPurple.withValues(alpha: 0.7))
+                : BorderSide.none,
+          ),
+          contentPadding: const EdgeInsetsDirectional.only(start: 10, end: 12),
+          horizontalTitleGap: 12,
+          minLeadingWidth: 36,
+          leading: _IconChip(
+            icon: selected ? item.selectedIcon : item.icon,
+            selected: selected,
+          ),
+          // One line: a long label scales down a little instead of wrapping.
+          title: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              item.label,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+          ),
+          trailing: count > 0
+              ? Badge.count(
+                  count: count,
+                  backgroundColor: kPurple,
+                  textColor: Colors.white,
+                )
+              : null,
+          onTap: () => onItemTap(item),
+        ),
       );
     }
 
     return ListView(
+      padding: const EdgeInsets.only(bottom: 16),
       children: [
+        ?header,
         for (final item in AppMenuItem.topGroup) tile(item),
-        const Divider(),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+          child: Divider(height: 1, color: Colors.white12),
+        ),
         for (final item in AppMenuItem.bottomGroup) tile(item),
       ],
+    );
+  }
+}
+
+/// The round icon chip of a menu entry: dark with a soft icon, or the brand
+/// purple gradient with a white icon when selected.
+class _IconChip extends StatelessWidget {
+  const _IconChip({required this.icon, required this.selected});
+
+  final IconData icon;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: selected ? null : context.colors.background,
+        gradient: selected
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xff6A359C), Color(0xff9969C7)],
+              )
+            : null,
+      ),
+      child: SizedBox(
+        width: 36,
+        height: 36,
+        child: Icon(
+          icon,
+          size: 19,
+          color: selected ? Colors.white : Colors.white70,
+        ),
+      ),
     );
   }
 }

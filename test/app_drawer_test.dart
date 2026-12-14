@@ -133,6 +133,24 @@ void main() {
       );
     });
 
+    testWidgets('shows the logo and app name above the entries', (
+      tester,
+    ) async {
+      await _pumpHome(tester);
+      await _openDrawer(tester);
+
+      final header = find.byKey(const Key('app-drawer-header'));
+      expect(header, findsOneWidget);
+      expect(
+        find.descendant(of: header, matching: find.text('Tiwee')),
+        findsOneWidget,
+      );
+      expect(
+        tester.getBottomLeft(header).dy,
+        lessThanOrEqualTo(tester.getTopLeft(find.text('Home')).dy),
+      );
+    });
+
     testWidgets('is full height and capped at 320 wide, left aligned', (
       tester,
     ) async {
@@ -308,7 +326,7 @@ void main() {
 
     for (final size in const [Size(320, 568), Size(568, 320)]) {
       testWidgets('survives ${size.width}x${size.height} at 2x text and '
-          'scrolls', (tester) async {
+          'stays reachable', (tester) async {
         await _pumpHome(tester, surfaceSize: size);
         await _openDrawer(tester);
         tester.platformDispatcher.textScaleFactorTestValue = 2;
@@ -324,7 +342,11 @@ void main() {
               )
               .first,
         );
-        expect(scrollable.position.maxScrollExtent, greaterThan(0));
+        // Labels scale down instead of wrapping, so the tall window fits
+        // everything; the short one must scroll.
+        if (size.height <= 320) {
+          expect(scrollable.position.maxScrollExtent, greaterThan(0));
+        }
 
         // Lazily built rows refine the extent as they appear: jump until
         // the end is reached.

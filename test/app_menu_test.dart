@@ -19,12 +19,14 @@ Future<void> _pumpMenu(
   ValueChanged<AppMenuItem>? onItemTap,
   FakePlaylistRepository? repo,
   AppMenuItem? current,
+  Widget? header,
 }) {
   return pumpApp(
     tester,
     AppMenuList(
       onItemTap: onItemTap ?? (_) {},
       current: current,
+      header: header,
     ),
     playlistRepository: repo ?? FakePlaylistRepository(),
     surfaceSize: const Size(400, 900),
@@ -121,6 +123,65 @@ void main() {
     testWidgets('badges playlist count only when positive', (tester) async {
       await _pumpMenu(tester);
       expect(find.byType(Badge), findsNothing);
+    });
+
+    testWidgets('selected tile has the purple chip and a purple outline', (
+      tester,
+    ) async {
+      await _pumpMenu(tester, current: AppMenuItem.saved);
+
+      ShapeBorder shapeOf(String name) =>
+          tester.widget<ListTile>(find.byKey(Key('menu-item-$name'))).shape!;
+      Finder chipOf(String name) => find.descendant(
+        of: find.byKey(Key('menu-item-$name')),
+        matching: find.byType(DecoratedBox),
+      );
+
+      final selected = shapeOf('saved') as RoundedRectangleBorder;
+      expect(selected.side.color.a, greaterThan(0));
+      expect((shapeOf('home') as RoundedRectangleBorder).side, BorderSide.none);
+
+      // Selected entries swap the dark chip for the brand gradient and the
+      // outlined icon for the filled one.
+      final selectedChip =
+          tester.widget<DecoratedBox>(chipOf('saved').first).decoration
+              as BoxDecoration;
+      final idleChip =
+          tester.widget<DecoratedBox>(chipOf('home').first).decoration
+              as BoxDecoration;
+      expect(selectedChip.gradient, isNotNull);
+      expect(idleChip.gradient, isNull);
+      expect(find.byIcon(AppMenuItem.saved.selectedIcon), findsOneWidget);
+      expect(find.byIcon(AppMenuItem.saved.icon), findsNothing);
+      expect(find.byIcon(AppMenuItem.home.icon), findsOneWidget);
+    });
+
+    testWidgets('the header scrolls with the entries above the first one', (
+      tester,
+    ) async {
+      await _pumpMenu(tester, header: const Text('Header here'));
+
+      expect(
+        tester.getTopLeft(find.text('Header here')).dy,
+        lessThan(tester.getTopLeft(find.text('Home')).dy),
+      );
+    });
+
+    testWidgets('the count badge sits at the end of the tile', (tester) async {
+      await _pumpMenu(
+        tester,
+        repo: FakePlaylistRepository(initialPlaylists: [_playlist('a')]),
+      );
+
+      final tile = tester.getRect(find.byKey(const Key('menu-item-playlists')));
+      final badge = tester.getRect(
+        find.descendant(
+          of: find.byKey(const Key('menu-item-playlists')),
+          matching: find.byType(Badge),
+        ),
+      );
+      expect(badge.right, greaterThan(tile.right - 40));
+      expect(badge.left, greaterThan(tile.center.dx));
     });
 
     testWidgets('shows badge with visible playlist count', (tester) async {

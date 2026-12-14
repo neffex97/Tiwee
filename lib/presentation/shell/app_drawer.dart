@@ -75,14 +75,67 @@ class _AppDrawer extends StatelessWidget {
       child: Material(
         color: context.colors.background,
         elevation: 16,
+        // Rounded on the edge facing the page, like the panels in the design.
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadiusDirectional.horizontal(
+            end: Radius.circular(28),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
         child: SafeArea(
           // The drawer hugs the leading edge: the opposite inset is not its.
           right: false,
           child: AppMenuList(
             current: current,
             onItemTap: onItemTap,
+            header: const _DrawerHeader(),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The app logo and name above the entries.
+class _DrawerHeader extends StatelessWidget {
+  const _DrawerHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      key: Key('app-drawer-header'),
+      padding: EdgeInsetsDirectional.fromSTEB(20, 18, 20, 14),
+      child: Row(
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.all(Radius.circular(14)),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xff6A359C), Color(0xff9969C7)],
+              ),
+            ),
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(Icons.videocam_rounded, color: Colors.white),
+            ),
+          ),
+          SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Tiwee',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
