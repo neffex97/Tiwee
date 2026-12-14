@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:tiwee/core/consts.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/domain/entities/country_entity.dart';
@@ -330,12 +331,13 @@ class _CountryBrowserState extends ConsumerState<_CountryBrowser> {
         ),
         const SizedBox(height: 12),
         SizedBox(
-          height: 84,
+          height: 112,
           width: double.infinity,
           child: CarouselSlider.builder(
             carouselController: _carouselController,
             itemCount: widget.entries.length,
             itemBuilder: (context, index, realIndex) {
+              final isSelected = index == currentIndex;
               return FocusableTile(
                 borderRadius: 16,
                 semanticLabel: widget.entries[index].name,
@@ -343,12 +345,48 @@ class _CountryBrowserState extends ConsumerState<_CountryBrowser> {
                 // grid below is the reward for browsing.
                 onTap: () => _carouselController.animateToPage(index),
                 child: Center(
-                  child: AnimatedScale(
-                    scale: index == currentIndex ? 1 : 0.65,
-                    duration: const Duration(milliseconds: 200),
-                    child: Text(
-                      widget.entries[index].flag,
-                      style: const TextStyle(fontSize: 52),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Only the flag shrinks when unselected: the count
+                        // under it stays at a readable size.
+                        AnimatedScale(
+                          scale: isSelected ? 1 : 0.65,
+                          duration: const Duration(milliseconds: 200),
+                          child: Container(
+                            width: 52,
+                            height: 52,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: isSelected
+                                    ? Colors.white
+                                    : Colors.transparent,
+                                width: 2,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              widget.entries[index].flag,
+                              style: const TextStyle(fontSize: 30),
+                              textScaler: TextScaler.noScaling,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          NumberFormat.decimalPattern().format(
+                            widget.entries[index].channels.length,
+                          ),
+                          maxLines: 1,
+                          style: const TextStyle(
+                            color: Colors.white54,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -374,7 +412,16 @@ class _CountryBrowserState extends ConsumerState<_CountryBrowser> {
                 style: const TextStyle(color: Colors.grey, fontSize: 15),
               ),
             ),
-            TextButton(
+            FilledButton(
+              key: const Key('live-tv-go'),
+              style: FilledButton.styleFrom(
+                backgroundColor: kPurple,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                minimumSize: const Size(64, 40),
+              ),
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute<void>(
@@ -384,7 +431,10 @@ class _CountryBrowserState extends ConsumerState<_CountryBrowser> {
                   ),
                 ),
               ),
-              child: const Text('See all'),
+              child: Tooltip(
+                message: 'Open ${selected.name} channels',
+                child: const Icon(Icons.arrow_forward_rounded),
+              ),
             ),
           ],
         ),

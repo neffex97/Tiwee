@@ -1492,6 +1492,64 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'Live TV page survives 568x320 and 360x800 at text scale 2, go button is reachable and opens country channels',
+      (tester) async {
+        for (final size in const [Size(568, 320), Size(360, 800)]) {
+          setViewSize(tester, size);
+          // Drop the previous size's navigator (it still holds the pushed page).
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                sharedPreferencesProvider.overrideWithValue(
+                  await mockPreferences(),
+                ),
+                channelRepositoryProvider.overrideWithValue(
+                  _FakeChannelRepository([
+                    for (var i = 0; i < 50; i++) _channel('Channel$i', 'US'),
+                  ]),
+                ),
+                countryRepositoryProvider.overrideWithValue(
+                  _FakeCountryRepository(),
+                ),
+              ],
+              child: MaterialApp(
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2)),
+                  child: child!,
+                ),
+                home: const SortedByCountryPage(allChannelsCount: 50),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+
+          final goButton = find.byKey(const Key('live-tv-go'));
+          await tester.scrollUntilVisible(
+            goButton,
+            100,
+            scrollable: find
+                .descendant(
+                  of: find.byType(CustomScrollView),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+          expect(goButton, findsOneWidget);
+
+          await tester.tap(goButton);
+          await tester.pumpAndSettle();
+
+          expect(find.byType(CountryChannels), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
   });
 }
 
