@@ -119,6 +119,7 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           child: SafeArea(
+            bottom: false,
             child: Column(
               children: [
                 const AppTopBar(

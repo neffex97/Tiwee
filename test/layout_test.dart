@@ -373,7 +373,7 @@ void main() {
     );
 
     testWidgets(
-      'notched phone without a bottom bar insets the body top >= 47 and bottom >= 34',
+      'notched phone without a bottom bar insets the body top >= 47 and the grid end clears the bottom 34',
       (tester) async {
         setViewSize(tester, _portrait);
         tester.view
@@ -405,9 +405,15 @@ void main() {
 
         expect(find.byType(NavigationBar), findsNothing);
         expect(menuRect.top, greaterThanOrEqualTo(47));
-        // With the bar gone the body itself must clear the home indicator,
-        // without doubling the inset.
-        expect(menuRect.bottom, _portrait.height - 34);
+        // The body runs to the screen bottom (the grid scrolls through the home
+        // indicator area) and the grid's own end padding clears the inset once,
+        // not twice: the 10px page padding, the 20px gap and the 34px inset.
+        expect(menuRect.bottom, _portrait.height);
+        final gridPadding = tester
+            .widget<GridView>(find.byType(GridView))
+            .padding!
+            .resolve(TextDirection.ltr);
+        expect(gridPadding.bottom, 10 + 20 + 34);
       },
     );
 

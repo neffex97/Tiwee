@@ -7,9 +7,11 @@ import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/domain/entities/country_entity.dart';
 import 'package:tiwee/domain/repositories/i_channel_repository.dart';
 import 'package:tiwee/presentation/screens/home/home_page.dart';
+import 'package:tiwee/presentation/screens/home/menu.dart';
 import 'package:tiwee/presentation/screens/home/setting.dart';
 import 'package:tiwee/presentation/screens/home/sorted_by_category_page.dart';
 import 'package:tiwee/presentation/widgets/app_top_bar.dart';
+import 'package:tiwee/presentation/widgets/home_page_widget/big_card_channel.dart';
 
 import 'helpers.dart';
 
@@ -116,7 +118,9 @@ void main() {
             )
             .first,
       );
-      expect(contentRect.bottom, lessThanOrEqualTo(390 - 21));
+      // Home grid scrolls through the bottom inset, so the column reaches the
+      // bottom edge; the grid padding keeps the last card clear at rest.
+      expect(contentRect.bottom, 390);
       expect(tester.takeException(), isNull);
     });
 
@@ -226,6 +230,53 @@ void main() {
             .first,
       );
       expect(contentRect.bottom, lessThanOrEqualTo(390 - 21));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Home landscape grid scrolls through bottom inset and rests clear', (tester) async {
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = const Size(844, 390);
+      tester.view.padding = const FakeViewPadding(left: 48, right: 48, bottom: 21);
+      tester.view.viewPadding = const FakeViewPadding(left: 48, right: 48, bottom: 21);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(await mockPreferences()),
+            channelRepositoryProvider.overrideWithValue(_ChannelRepository()),
+            countryRepositoryProvider.overrideWithValue(_CountryRepository()),
+            categoryRepositoryProvider.overrideWithValue(_CategoryRepository()),
+            playlistRepositoryProvider.overrideWithValue(FakePlaylistRepository()),
+          ],
+          child: const MaterialApp(
+            home: HomePage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gridFinder = find.byType(GridView).first;
+      final gridRect = tester.getRect(gridFinder);
+      // Grid viewport reaches the bottom edge: it scrolls through the 21px
+      // inset, and its own end padding keeps the last card clear.
+      expect(gridRect.bottom, 390);
+
+      final scrollable = find.descendant(
+        of: find.byType(Menu),
+        matching: find.byType(Scrollable),
+      );
+      final state = tester.state<ScrollableState>(scrollable);
+      expect(state.position.maxScrollExtent, greaterThan(0));
+
+      // Scroll to the end; the last card's bottom + grid bottom padding
+      // (4 + 4 + 21 = 29) should sit above
+      // the screen bottom, i.e. the card itself clears the inset.
+      state.position.jumpTo(state.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+
+      final lastCardRect = tester.getRect(find.byType(BigCardChannels).last);
+      expect(lastCardRect.bottom, lessThanOrEqualTo(390 - 21));
       expect(tester.takeException(), isNull);
     });
   });

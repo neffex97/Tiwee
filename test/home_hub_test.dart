@@ -416,7 +416,10 @@ void main() {
         );
         final menu = tester.getRect(find.byType(Menu));
         expect(menu.left, greaterThanOrEqualTo(47));
-        expect(menu.bottom, lessThanOrEqualTo(_landscape.height - 21));
+        // The Menu widget itself now extends to the bottom edge so the grid
+        // can scroll through the inset; the last card at rest keeps clear via
+        // the GridView padding, checked in the scroll-through test below.
+        expect(menu.bottom, _landscape.height);
         for (final name in _shortcutNames) {
           final rect = tester.getRect(_shortcut(name));
           expect(rect.right, lessThanOrEqualTo(_landscape.width - 47));

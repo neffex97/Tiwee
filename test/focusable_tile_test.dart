@@ -319,5 +319,214 @@ void main() {
       await tester.tapAt(const Offset(5, 5));
       await tester.pump();
     });
+
+    group('onLongPress', () {
+      testWidgets('short press activates onTap on release', (tester) async {
+        var taps = 0;
+        var longPresses = 0;
+
+        await pumpApp(
+          tester,
+          FocusableTile(
+            onTap: () => taps++,
+            onLongPress: () => longPresses++,
+            child: const SizedBox(width: 120, height: 80, child: Text('Tile')),
+          ),
+        );
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(taps, 0);
+        expect(longPresses, 0);
+
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(taps, 1);
+        expect(longPresses, 0);
+      });
+
+      testWidgets('hold without repeat fires onLongPress only', (tester) async {
+        var taps = 0;
+        var longPresses = 0;
+
+        await pumpApp(
+          tester,
+          FocusableTile(
+            onTap: () => taps++,
+            onLongPress: () => longPresses++,
+            child: const SizedBox(width: 120, height: 80, child: Text('Tile')),
+          ),
+        );
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(longPresses, 1);
+        expect(taps, 0);
+
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(longPresses, 1);
+        expect(taps, 0);
+      });
+
+      testWidgets('hold with repeat fires onLongPress only', (tester) async {
+        var taps = 0;
+        var longPresses = 0;
+
+        await pumpApp(
+          tester,
+          FocusableTile(
+            onTap: () => taps++,
+            onLongPress: () => longPresses++,
+            child: const SizedBox(width: 120, height: 80, child: Text('Tile')),
+          ),
+        );
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+        await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(longPresses, 1);
+        expect(taps, 0);
+
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(longPresses, 1);
+        expect(taps, 0);
+      });
+
+      testWidgets('focus loss before 500ms cancels', (tester) async {
+        var taps = 0;
+        var longPresses = 0;
+
+        await pumpApp(
+          tester,
+          Column(
+            children: [
+              FocusableTile(
+                onTap: () => taps++,
+                onLongPress: () => longPresses++,
+                child: const SizedBox(width: 120, height: 80, child: Text('Tile')),
+              ),
+              FocusableTile(
+                onTap: () {},
+                child: const SizedBox(width: 120, height: 80, child: Text('Other')),
+              ),
+            ],
+          ),
+        );
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+
+        // Move focus away before 500ms.
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump();
+
+        expect(taps, 0);
+        expect(longPresses, 0);
+      });
+
+      testWidgets('tester.longPress fires onLongPress', (tester) async {
+        var taps = 0;
+        var longPresses = 0;
+
+        await pumpApp(
+          tester,
+          FocusableTile(
+            onTap: () => taps++,
+            onLongPress: () => longPresses++,
+            child: const SizedBox(width: 120, height: 80, child: Text('Tile')),
+          ),
+        );
+
+        await tester.longPress(find.text('Tile'));
+        await tester.pumpAndSettle();
+        expect(longPresses, 1);
+        expect(taps, 0);
+      });
+
+      testWidgets('arrowRight is not swallowed', (tester) async {
+        await pumpApp(
+          tester,
+          Column(
+            children: [
+              FocusableTile(
+                onTap: () {},
+                onLongPress: () {},
+                child: const SizedBox(
+                  width: 120,
+                  height: 80,
+                  child: Text('First'),
+                ),
+              ),
+              FocusableTile(
+                onTap: () {},
+                onLongPress: () {},
+                child: const SizedBox(
+                  width: 120,
+                  height: 80,
+                  child: Text('Second'),
+                ),
+              ),
+            ],
+          ),
+        );
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+
+        final focusedContext =
+            FocusManager.instance.primaryFocus?.context;
+        expect(focusedContext, isNotNull);
+        // The focused node sits above the tile's content: the 'Second' label
+        // must be a descendant of it.
+        var insideFocused = false;
+        tester.element(find.text('Second')).visitAncestorElements((ancestor) {
+          if (ancestor == focusedContext) {
+            insideFocused = true;
+            return false;
+          }
+          return true;
+        });
+        expect(insideFocused, isTrue);
+      });
+
+      testWidgets('without onLongPress still activates on enter', (tester) async {
+        var taps = 0;
+
+        await pumpApp(
+          tester,
+          FocusableTile(
+            onTap: () => taps++,
+            child: const SizedBox(width: 120, height: 80, child: Text('Tile')),
+          ),
+        );
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(taps, 1);
+      });
+    });
   });
 }

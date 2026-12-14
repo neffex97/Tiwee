@@ -77,11 +77,13 @@ class HomeShortcuts extends ConsumerWidget {
     return SizedBox(
       width: kHomeShortcutsColumnWidth,
       child: SingleChildScrollView(
+        // The page's SafeArea leaves the bottom inset to its scrollers, so the
+        // last shortcut can scroll clear of the home indicator.
         padding: EdgeInsetsDirectional.fromSTEB(
           0,
           verticalPadding,
           10,
-          verticalPadding,
+          verticalPadding + MediaQuery.paddingOf(context).bottom,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

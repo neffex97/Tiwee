@@ -74,7 +74,7 @@ class _ChannelTileState extends State<_ChannelTile> {
   final GlobalKey<PopupMenuButtonState<dynamic>> _menuKey =
       GlobalKey<PopupMenuButtonState<dynamic>>(debugLabel: 'channel tile menu');
 
-  /// The remote's Menu key opens the tile's menu from anywhere on the tile.
+  /// The remote's Menu key or long-press Select opens the tile's menu from anywhere on the tile.
   ///
   /// Arrow keys stay plain tile-to-tile movement (the menu button sits inside
   /// the tile's bounds, so they never land on it, and stepping into it would
@@ -98,6 +98,7 @@ class _ChannelTileState extends State<_ChannelTile> {
         borderRadius: 16,
         semanticLabel: widget.channel.name,
         onTap: () => launchChannelPlayer(context, widget.channel),
+        onLongPress: () => _menuKey.currentState?.showButtonMenu(),
         child: TvCard(channel: widget.channel, menuKey: _menuKey),
       ),
     );

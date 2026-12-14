@@ -33,13 +33,13 @@ class Menu extends ConsumerWidget {
     final verticalPadding = isShort ? 4.0 : 10.0;
     final topGap = isShort ? 4.0 : 30.0;
     final bottomGap = isShort ? 4.0 : 20.0;
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
     return Material(
       type: MaterialType.transparency,
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          vertical: verticalPadding,
-          horizontal: 10,
-        ),
+        // No bottom padding here: it belongs to the grid's scroll padding, so
+        // the viewport reaches the screen edge and cards scroll through it.
+        padding: EdgeInsets.only(top: verticalPadding, left: 10, right: 10),
         child: Column(
           children: [
             SizedBox(height: topGap),
@@ -49,9 +49,9 @@ class Menu extends ConsumerWidget {
                 channels: channels,
                 categories: categories,
                 channelsByCategory: channelsByCategory,
+                bottomPadding: verticalPadding + bottomGap + bottomInset,
               ),
             ),
-            SizedBox(height: bottomGap),
           ],
         ),
       ),
@@ -65,12 +65,14 @@ class _MenuGrid extends ConsumerWidget {
     required this.channels,
     required this.categories,
     required this.channelsByCategory,
+    required this.bottomPadding,
   });
 
   final Size size;
   final AsyncValue<List<ChannelEntity>> channels;
   final AsyncValue<List<CategoryEntity>> categories;
   final AsyncValue<Map<String, List<ChannelEntity>>> channelsByCategory;
+  final double bottomPadding;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -134,6 +136,7 @@ class _MenuGrid extends ConsumerWidget {
             ),
             physics: const AlwaysScrollableScrollPhysics(),
             scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+            padding: EdgeInsets.only(bottom: bottomPadding),
             children: [
               for (final entry in entries)
                 if (entry.playlist != null)

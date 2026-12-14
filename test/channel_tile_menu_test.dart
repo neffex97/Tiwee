@@ -245,6 +245,138 @@ void main() {
       expect(find.text('Stream unavailable for Silent One'), findsOneWidget);
       expect(find.text('Save'), findsNothing, reason: 'menu stays closed');
     });
+
+    testWidgets('holding Select opens the menu, a short press plays', (
+      tester,
+    ) async {
+      await _pumpGrid(tester, size: const Size(568, 320));
+
+      await _tabTo(tester, find.byType(FocusableTile).first);
+
+      // One real held-key sequence: down, hold past 500 ms (the menu opens and
+      // takes focus), repeats while it is open, then a single key-up.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      expect(find.text('Save'), findsOneWidget);
+
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+
+      // The held press neither closed the menu nor saved anything.
+      expect(find.text('Save'), findsOneWidget);
+      expect(_container(tester).read(favouritesProvider), isEmpty);
+
+      // Down into the menu, Enter saves.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      await sendEnterAndSettle(tester);
+
+      expect(_container(tester).read(favouritesProvider), contains('c0'));
+      expect(find.text('Save'), findsNothing);
+    });
+
+    testWidgets('the Select key itself holds open the menu', (tester) async {
+      await _pumpGrid(tester, size: const Size(568, 320));
+      await _tabTo(tester, find.byType(FocusableTile).first);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.select);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      expect(find.text('Save'), findsOneWidget);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      expect(find.text('Save'), findsOneWidget);
+    });
+
+    testWidgets('a mouse hold on the tile opens the menu', (tester) async {
+      await _pumpGrid(tester, size: const Size(568, 320));
+
+      await tester.longPress(find.byType(FocusableTile).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Save'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('modified Enter neither plays nor opens the menu', (
+      tester,
+    ) async {
+      await _pumpGrid(tester, size: const Size(568, 320));
+      await _tabTo(tester, find.byType(FocusableTile).first);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Save'), findsNothing);
+      expect(tester.takeException(), isNull, reason: 'channel was not played');
+    });
+
+    testWidgets('tabbing to the menu button mid-hold cancels the hold', (
+      tester,
+    ) async {
+      await _pumpGrid(tester, size: const Size(568, 320));
+
+      await _tabTo(tester, find.byType(FocusableTile).first);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+
+      expect(_focusInside(_menu0), isTrue, reason: 'Tab reached the button');
+      expect(find.text('Save'), findsNothing, reason: 'no hold fired');
+      expect(tester.takeException(), isNull);
+
+      // Shift+Tab back to the tile. The abandoned hold left nothing behind, so
+      // a fresh hold opens the menu instead of playing the channel on release.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      expect(find.text('Save'), findsOneWidget, reason: 'fresh hold opens menu');
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('short press on streamless channel shows unavailable, no menu', (
+      tester,
+    ) async {
+      await _pumpGrid(
+        tester,
+        size: const Size(568, 320),
+        channels: const [
+          ChannelEntity(
+            id: 'c0',
+            name: 'Silent One',
+            altNames: [],
+            country: 'US',
+            categories: ['news'],
+            isNsfw: false,
+            streams: [],
+          ),
+        ],
+      );
+
+      await _tabTo(tester, find.byType(FocusableTile).first);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+
+      expect(find.text('Stream unavailable for Silent One'), findsOneWidget);
+      expect(find.text('Save'), findsNothing, reason: 'menu stays closed');
+    });
   });
 }
 
