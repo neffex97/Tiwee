@@ -36,12 +36,12 @@ dependencies:
 
   cupertino_icons: ^1.0.4
   flutter_riverpod: ^3.3.1
-  equatable: ^2.0.5
+  equatable: ^3.0.0
   lottie: ^3.1.0
   google_fonts: ^8.1.0
   line_icons: ^2.0.1
   dio: ^5.4.1
-  cached_network_image: ^3.2.0
+  cached_network_image: ^4.1.1
   path_provider: ^2.1.5
   intl: ^0.20.2
   flutter_svg: ^2.0.10+1
