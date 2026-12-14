@@ -32,7 +32,7 @@ class BigCardChannels extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: context.colors.card,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(28),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -68,7 +68,11 @@ class _Title extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const style = TextStyle(fontSize: 19, color: Colors.white);
+    const style = TextStyle(
+      fontSize: 18,
+      fontWeight: FontWeight.w600,
+      color: Colors.white,
+    );
 
     if (!isLiveCard) {
       return LayoutBuilder(
@@ -107,7 +111,7 @@ class _Title extends StatelessWidget {
               child: Text(
                 words.first,
                 style: const TextStyle(
-                  fontSize: 19,
+                  fontSize: 18,
                   fontWeight: FontWeight.w800,
                   color: Colors.white,
                 ),
@@ -151,16 +155,16 @@ class _CountRow extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 9,
-            height: 9,
+            width: 6,
+            height: 6,
             decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 5),
           Text(
             '${NumberFormat.decimalPattern().format(count)} Channels',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 14, color: Colors.grey),
+            style: const TextStyle(fontSize: 12, color: Colors.white54),
           ),
         ],
       ),

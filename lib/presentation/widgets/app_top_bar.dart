@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:line_icons/line_icons.dart';
 import 'package:tiwee/core/app_notices.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
 import 'package:tiwee/presentation/shell/app_drawer.dart';
@@ -132,15 +131,18 @@ class _TopBarContent extends ConsumerWidget {
               Container(
                 width: logoSize,
                 height: logoSize,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(logoSize * 0.3),
+                  gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [Color(0xff6A359C), Color(0xff9969C7)],
                   ),
                 ),
-                child: const Icon(LineIcons.play, color: Colors.white),
+                child: const Icon(
+                  Icons.videocam_rounded,
+                  color: Colors.white,
+                ),
               ),
               if (!compact) ...[
                 const SizedBox(width: 5),
@@ -189,7 +191,7 @@ class _TopBarContent extends ConsumerWidget {
                   key: hasNotices ? const Key('top-bar-bell-dot') : null,
                   isLabelVisible: hasNotices,
                   smallSize: 9,
-                  backgroundColor: Colors.redAccent,
+                  backgroundColor: Colors.orange,
                   child: const Icon(Icons.notifications_none),
                 ),
               ),
@@ -202,7 +204,7 @@ class _TopBarContent extends ConsumerWidget {
                   foregroundColor: Colors.white,
                 ),
                 onPressed: () => showAppDrawer(context, ref, current: current),
-                icon: const Icon(Icons.apps),
+                icon: const Icon(Icons.grid_view_rounded),
               ),
             ],
           );

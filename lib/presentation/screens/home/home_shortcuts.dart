@@ -8,8 +8,10 @@ import 'package:tiwee/presentation/widgets/focusable_tile.dart';
 
 /// Width of the shortcut column on wide windows, its end padding included.
 ///
-/// Kept narrow so a 600 wide window still fits three card columns beside it.
-const double kHomeShortcutsColumnWidth = 120;
+/// Kept narrow so a 600 wide window still fits three card columns beside it:
+/// the grid picks `ceil(width / 220)` columns, so 600 - 130 - 20 = 450 gives 3
+/// where 440 or less would give 2.
+const double kHomeShortcutsColumnWidth = 130;
 
 /// The hub's quick links: All channels, Saved, Playlists, Add playlist and
 /// Settings, keyed `home-shortcut-<all|saved|playlists|add|settings>`.
@@ -133,27 +135,32 @@ class _ShortcutTile extends StatelessWidget {
       borderRadius: 18,
       semanticLabel: shortcut.label,
       onTap: shortcut.onTap,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: context.colors.card,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              shortcut.badgedIcon(28),
-              const SizedBox(height: 6),
-              Text(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: context.colors.card,
+                shape: BoxShape.circle,
+              ),
+              child: SizedBox(
+                width: 40,
+                height: 40,
+                child: Center(child: shortcut.badgedIcon(20)),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
                 shortcut.label,
-                textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white70, fontSize: 13),
+                style: const TextStyle(color: Colors.white70, fontSize: 14),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
