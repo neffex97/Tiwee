@@ -565,6 +565,19 @@ final themePaletteProvider =
   ThemePaletteNotifier.new,
 );
 
+class PlayerQualityNotifier extends Notifier<int> {
+  @override
+  int build() => ref.watch(preferencesStoreProvider).maxPlaybackHeight();
+
+  void select(int maxHeight) {
+    state = maxHeight < 0 ? 0 : maxHeight;
+    ref.read(preferencesStoreProvider).saveMaxPlaybackHeight(state).ignore();
+  }
+}
+
+final playerQualityProvider =
+    NotifierProvider<PlayerQualityNotifier, int>(PlayerQualityNotifier.new);
+
 // ============================================================================
 // Parental control
 // ============================================================================

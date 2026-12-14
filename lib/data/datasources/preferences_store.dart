@@ -17,6 +17,7 @@ class PreferencesStore {
   static const String _parentalPinKey = 'parental_pin';
   static const String _themePaletteKey = 'theme_palette';
   static const String _playlistsKey = 'custom_playlists';
+  static const String _playerMaxHeightKey = 'player_max_height';
 
   final SharedPreferences _prefs;
 
@@ -49,6 +50,15 @@ class PreferencesStore {
   Future<void> saveParentalPin(String? pin) => pin == null
       ? _prefs.remove(_parentalPinKey)
       : _prefs.setString(_parentalPinKey, pin);
+
+  /// Maximum playback height preference for video streams (0 for Auto).
+  int maxPlaybackHeight() {
+    final val = _prefs.getInt(_playerMaxHeightKey) ?? 0;
+    return val > 0 ? val : 0;
+  }
+
+  Future<void> saveMaxPlaybackHeight(int height) =>
+      _prefs.setInt(_playerMaxHeightKey, height > 0 ? height : 0);
 
   /// User-added playlists in insertion order.
   List<Playlist> playlists() {
