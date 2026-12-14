@@ -1,18 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/presentation/widgets/channel_logo.dart';
 
-/// Grid tile for a channel: artwork, name, quality, and a save toggle.
+enum _TileAction { toggleSaved, copyName }
+
+/// Grid tile for a channel: artwork, quality, name row, and a three-dot menu.
 class TvCard extends ConsumerWidget {
-  const TvCard({
-    required this.channel,
-    super.key,
-  });
+  const TvCard({required this.channel, this.menuKey, super.key});
 
   final ChannelEntity channel;
+
+  /// Lets the tile open the menu from a remote's Menu key.
+  final GlobalKey<PopupMenuButtonState<dynamic>>? menuKey;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -35,14 +38,6 @@ class TvCard extends ConsumerWidget {
                 fit: StackFit.expand,
                 children: [
                   ChannelLogo(channel: channel, borderRadius: 20),
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    child: _FavouriteButton(
-                      channel: channel,
-                      isFavourite: isFavourite,
-                    ),
-                  ),
                   if (bestQuality != null && bestQuality.isNotEmpty)
                     Positioned(
                       top: 4,
@@ -71,63 +66,88 @@ class TvCard extends ConsumerWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-              child: Text(
-                channel.name,
-                maxLines: 1,
-                textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      channel.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    key: ValueKey('tile-menu-${channel.id}'),
+                    width: 32,
+                    height: 32,
+                    child: PopupMenuButton<_TileAction>(
+                      key: menuKey,
+                      tooltip: 'More options for ${channel.name}',
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(
+                        Icons.more_vert,
+                        size: 18,
+                        color: Colors.white54,
+                      ),
+                      onSelected: (action) async {
+                        switch (action) {
+                          case _TileAction.toggleSaved:
+                            final added = ref
+                                .read(favouritesProvider.notifier)
+                                .toggle(channel.id);
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context)
+                              ..clearSnackBars()
+                              ..showSnackBar(
+                                SnackBar(
+                                  duration: const Duration(seconds: 2),
+                                  content: Text(
+                                    added
+                                        ? '${channel.name} saved'
+                                        : '${channel.name} removed from saved',
+                                  ),
+                                ),
+                              );
+                            break;
+                          case _TileAction.copyName:
+                            await Clipboard.setData(
+                              ClipboardData(text: channel.name),
+                            );
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context)
+                              ..clearSnackBars()
+                              ..showSnackBar(
+                                const SnackBar(
+                                  duration: Duration(seconds: 2),
+                                  content: Text('Name copied'),
+                                ),
+                              );
+                            break;
+                        }
+                      },
+                      itemBuilder: (context) => [
+                        PopupMenuItem(
+                          value: _TileAction.toggleSaved,
+                          child: Text(
+                            isFavourite ? 'Remove from saved' : 'Save',
+                          ),
+                        ),
+                        const PopupMenuItem(
+                          value: _TileAction.copyName,
+                          child: Text('Copy name'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Save toggle drawn over the artwork.
-///
-/// Sits in front of the tile's play gesture, so tapping the star saves the
-/// channel instead of starting playback.
-class _FavouriteButton extends ConsumerWidget {
-  const _FavouriteButton({required this.channel, required this.isFavourite});
-
-  final ChannelEntity channel;
-  final bool isFavourite;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Semantics(
-      button: true,
-      label: isFavourite
-          ? 'Remove ${channel.name} from saved'
-          : 'Save ${channel.name}',
-      child: InkResponse(
-        onTap: () {
-          final added = ref.read(favouritesProvider.notifier).toggle(channel.id);
-          ScaffoldMessenger.of(context)
-            ..clearSnackBars()
-            ..showSnackBar(
-              SnackBar(
-                duration: const Duration(seconds: 2),
-                content: Text(
-                  added
-                      ? '${channel.name} saved'
-                      : '${channel.name} removed from saved',
-                ),
-              ),
-            );
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: Icon(
-            isFavourite ? Icons.star_rounded : Icons.star_border_rounded,
-            size: 20,
-            color: isFavourite ? Colors.amber : Colors.white54,
-            shadows: const [Shadow(blurRadius: 4)],
-          ),
         ),
       ),
     );

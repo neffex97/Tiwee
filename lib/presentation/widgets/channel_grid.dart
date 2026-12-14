@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/presentation/widgets/channel_player.dart';
 import 'package:tiwee/presentation/widgets/focusable_tile.dart';
@@ -56,22 +57,49 @@ const EdgeInsets _kGridPadding = EdgeInsets.symmetric(
 
 const SliverGridDelegateWithMaxCrossAxisExtent _kGridDelegate =
     SliverGridDelegateWithMaxCrossAxisExtent(
-  maxCrossAxisExtent: 170,
-  childAspectRatio: 0.85,
-);
+      maxCrossAxisExtent: 170,
+      childAspectRatio: 0.82,
+    );
 
-class _ChannelTile extends StatelessWidget {
+class _ChannelTile extends StatefulWidget {
   const _ChannelTile({required this.channel});
 
   final ChannelEntity channel;
 
   @override
+  State<_ChannelTile> createState() => _ChannelTileState();
+}
+
+class _ChannelTileState extends State<_ChannelTile> {
+  final GlobalKey<PopupMenuButtonState<dynamic>> _menuKey =
+      GlobalKey<PopupMenuButtonState<dynamic>>(debugLabel: 'channel tile menu');
+
+  /// The remote's Menu key opens the tile's menu from anywhere on the tile.
+  ///
+  /// Arrow keys stay plain tile-to-tile movement (the menu button sits inside
+  /// the tile's bounds, so they never land on it, and stepping into it would
+  /// cost every channel move a second press). Tab still reaches the button.
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.contextMenu) {
+      _menuKey.currentState?.showButtonMenu();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return FocusableTile(
-      borderRadius: 16,
-      semanticLabel: channel.name,
-      onTap: () => launchChannelPlayer(context, channel),
-      child: TvCard(channel: channel),
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: _handleKey,
+      child: FocusableTile(
+        borderRadius: 16,
+        semanticLabel: widget.channel.name,
+        onTap: () => launchChannelPlayer(context, widget.channel),
+        child: TvCard(channel: widget.channel, menuKey: _menuKey),
+      ),
     );
   }
 }
