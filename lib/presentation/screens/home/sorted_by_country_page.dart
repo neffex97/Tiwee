@@ -73,12 +73,12 @@ class SortedByCountryPage extends ConsumerWidget {
       favouritesCount: ref.watch(favouritesProvider).length,
     );
 
-    return SafeArea(
-      child: Scaffold(
-        // No padding around the scroll view: the top bar spans the window like
-        // on every other page, and the content below it keeps its own 10px
-        // side padding.
-        body: Column(
+    return Scaffold(
+      // No padding around the scroll view: the top bar spans the window like
+      // on every other page, and the content below it keeps its own 10px
+      // side padding.
+      body: SafeArea(
+        child: Column(
           children: [
             Expanded(
               child: CustomScrollView(

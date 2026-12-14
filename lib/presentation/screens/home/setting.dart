@@ -36,9 +36,9 @@ class SettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const SafeArea(
-      child: Scaffold(
-        body: Column(
+    return const Scaffold(
+      body: SafeArea(
+        child: Column(
           children: [
             AppTopBar(
               title: Text('Settings', style: kAppTopBarTitleStyle),

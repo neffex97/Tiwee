@@ -223,7 +223,7 @@ class PlaylistsPage extends ConsumerWidget {
       ],
     );
 
-    return SafeArea(child: Scaffold(body: content));
+    return Scaffold(body: SafeArea(child: content));
   }
 }
 

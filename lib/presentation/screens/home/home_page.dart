@@ -107,18 +107,18 @@ class _HomePageState extends State<HomePage> {
     return PopScope<Object?>(
       canPop: false,
       onPopInvokedWithResult: _handleBack,
-      child: SafeArea(
-        child: Scaffold(
-          body: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  context.colors.background,
-                  context.colors.backgroundEnd,
-                ],
-                begin: Alignment.topLeft,
-              ),
+      child: Scaffold(
+        body: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                context.colors.background,
+                context.colors.backgroundEnd,
+              ],
+              begin: Alignment.topLeft,
             ),
+          ),
+          child: SafeArea(
             child: Column(
               children: [
                 const AppTopBar(

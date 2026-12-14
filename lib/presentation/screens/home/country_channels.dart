@@ -38,9 +38,9 @@ class CountryChannels extends ConsumerWidget {
           ],
         );
 
-    return SafeArea(
-      child: Scaffold(
-        body: channelsAsync.when(
+    return Scaffold(
+      body: SafeArea(
+        child: channelsAsync.when(
           data: (channels) {
             if (channels.isEmpty) {
               return withFixedHeader(

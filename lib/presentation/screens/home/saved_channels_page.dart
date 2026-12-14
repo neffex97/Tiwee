@@ -56,7 +56,7 @@ class SavedChannelsPage extends ConsumerWidget {
       ],
     );
 
-    return SafeArea(child: Scaffold(body: content));
+    return Scaffold(body: SafeArea(child: content));
   }
 
   Future<void> _confirmClear(BuildContext context, WidgetRef ref) async {

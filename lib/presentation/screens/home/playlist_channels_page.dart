@@ -57,9 +57,9 @@ class _PlaylistChannelsPageState extends ConsumerState<PlaylistChannelsPage> {
     // channels immediately without flashing Riverpod's previous async value.
     final isVisible = ref.watch(playlistVisibleProvider(widget.playlist.id));
     if (!isVisible) {
-      return const SafeArea(
-        child: Scaffold(
-          body: Column(
+      return const Scaffold(
+        body: SafeArea(
+          child: Column(
             children: [
               _Header(title: 'Playlist'),
               Expanded(
@@ -85,9 +85,9 @@ class _PlaylistChannelsPageState extends ConsumerState<PlaylistChannelsPage> {
     final channelsAsync =
         ref.watch(playlistChannelsProvider(widget.playlist.id));
 
-    return SafeArea(
-      child: Scaffold(
-        body: Column(
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
           children: [
             _Header(title: title),
             Expanded(

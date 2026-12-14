@@ -32,9 +32,9 @@ class _AllChannelsPageState extends ConsumerState<AllChannelsPage> {
     final query = ref.watch(channelQueryProvider).trim();
     final channelsAsync = ref.watch(filteredChannelsProvider);
 
-    return SafeArea(
-      child: Scaffold(
-        body: Column(
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
           children: [
             const AppTopBar(
               title: Text('All channels', style: kAppTopBarTitleStyle),

@@ -75,27 +75,26 @@ class _SortedByCategoryPageState extends ConsumerState<SortedByCategoryPage> {
     final selectedIndex = _currentIndex.clamp(0, channels.length - 1);
     final backdrop = kCategoryType[widget.categoryTitle];
 
-    return SafeArea(
-      child: Scaffold(
-        body: Stack(
-          children: [
-            if (backdrop != null)
-              SizedBox(
-                width: double.infinity,
-                child: AnimatedOpacity(
-                  opacity: 0.2,
-                  duration: const Duration(seconds: 1),
-                  child: CachedNetworkImage(
-                    imageUrl: backdrop,
-                    placeholder: (context, url) => const SizedBox.shrink(),
-                    errorWidget: (context, url, error) =>
-                        const SizedBox.shrink(),
-                    fit: BoxFit.cover,
-                    fadeInCurve: Curves.bounceIn,
-                  ),
+    return Scaffold(
+      body: Stack(
+        children: [
+          if (backdrop != null)
+            Positioned.fill(
+              child: AnimatedOpacity(
+                opacity: 0.2,
+                duration: const Duration(seconds: 1),
+                child: CachedNetworkImage(
+                  imageUrl: backdrop,
+                  placeholder: (context, url) => const SizedBox.shrink(),
+                  errorWidget: (context, url, error) =>
+                      const SizedBox.shrink(),
+                  fit: BoxFit.cover,
+                  fadeInCurve: Curves.bounceIn,
                 ),
               ),
-            Column(
+            ),
+          SafeArea(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 AppTopBar(
@@ -124,8 +123,8 @@ class _SortedByCategoryPageState extends ConsumerState<SortedByCategoryPage> {
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

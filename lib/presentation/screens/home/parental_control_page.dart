@@ -19,9 +19,9 @@ class ParentalControlPage extends ConsumerWidget {
     final settings = ref.watch(parentalSettingsProvider);
     final notifier = ref.read(parentalSettingsProvider.notifier);
 
-    return SafeArea(
-      child: Scaffold(
-        body: Column(
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
           children: [
             const AppTopBar(
               title: Text('Parental control', style: kAppTopBarTitleStyle),
