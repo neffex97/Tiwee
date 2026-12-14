@@ -635,4 +635,319 @@ void main() {
       }
     },
   );
+
+  testWidgets('controls show title and Live, and play/pause button works', (
+    tester,
+  ) async {
+    final fake = _registerFakePlayer();
+    await _pushPlayer(tester, title: 'Live News', streams: _twoStreams);
+    fake.emitInitialized(1);
+    await _flushPlayerEngine(tester);
+    final base = fake.pauseCount;
+
+    expect(find.text('Live News'), findsOneWidget);
+    expect(find.text('Live'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('player-play-pause')));
+    await tester.pump();
+    expect(fake.pauseCount, base + 1);
+  });
+
+  testWidgets(
+    'sources sheet allows picking source 2 and creates second data source with second url',
+    (tester) async {
+      final fake = _registerFakePlayer();
+      await _pushPlayer(tester, title: 'Multi Source', streams: _twoStreams);
+      fake.emitInitialized(1);
+      await _flushPlayerEngine(tester);
+
+      await tester.tap(find.byKey(const Key('player-sources')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Source 1 of 2'), findsAtLeast(1));
+      await tester.tap(find.text('Source 2'));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(fake.createCount, 2);
+      expect(fake.dataSources[1].uri, 'https://example.com/backup.mp4');
+    },
+  );
+
+  testWidgets('controls fade out after 4 seconds and reappear on tap', (
+    tester,
+  ) async {
+    final fake = _registerFakePlayer();
+    await _pushPlayer(tester, title: 'Fade Test', streams: _twoStreams);
+    fake.emitInitialized(1);
+    await _flushPlayerEngine(tester);
+
+    final opacityFinder = find.byType(AnimatedOpacity);
+    expect(tester.widget<AnimatedOpacity>(opacityFinder).opacity, 1.0);
+
+    await tester.pump(const Duration(seconds: 4));
+    expect(tester.widget<AnimatedOpacity>(opacityFinder).opacity, 0.0);
+
+    await tester.tap(find.byType(GestureDetector).first);
+    await tester.pump();
+    expect(tester.widget<AnimatedOpacity>(opacityFinder).opacity, 1.0);
+  });
+
+  testWidgets(
+    'initial auto-hide hides controls after 4 seconds without interaction',
+    (tester) async {
+      final fake = _registerFakePlayer();
+      await _pushPlayer(tester, title: 'AutoHide Test', streams: _twoStreams);
+      fake.emitInitialized(1);
+      await _flushPlayerEngine(tester);
+
+      final opacityFinder = find.byType(AnimatedOpacity);
+      expect(tester.widget<AnimatedOpacity>(opacityFinder).opacity, 1.0);
+
+      await tester.pump(const Duration(seconds: 4));
+      expect(tester.widget<AnimatedOpacity>(opacityFinder).opacity, 0.0);
+    },
+  );
+
+  testWidgets('single tap on hidden video reveals controls and stays visible', (
+    tester,
+  ) async {
+    final fake = _registerFakePlayer();
+    await _pushPlayer(tester, title: 'Reveal Test', streams: _twoStreams);
+    fake.emitInitialized(1);
+    await _flushPlayerEngine(tester);
+
+    await tester.pump(const Duration(seconds: 4));
+    final opacityFinder = find.byType(AnimatedOpacity);
+    expect(tester.widget<AnimatedOpacity>(opacityFinder).opacity, 0.0);
+
+    await tester.tap(find.byType(GestureDetector).first);
+    await tester.pump();
+    expect(tester.widget<AnimatedOpacity>(opacityFinder).opacity, 1.0);
+
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.widget<AnimatedOpacity>(opacityFinder).opacity, 1.0);
+  });
+
+  testWidgets(
+    'remote sequence: arrowDown when hidden reveals controls, pauseCount unchanged, then enter pauses',
+    (tester) async {
+      final fake = _registerFakePlayer();
+      await _pushPlayer(tester, title: 'Remote Seq', streams: _twoStreams);
+      fake.emitInitialized(1);
+      await _flushPlayerEngine(tester);
+      final base = fake.pauseCount;
+
+      await tester.pump(const Duration(seconds: 4));
+      final opacityFinder = find.byType(AnimatedOpacity);
+      expect(tester.widget<AnimatedOpacity>(opacityFinder).opacity, 0.0);
+      expect(fake.pauseCount, base + 0);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(tester.widget<AnimatedOpacity>(opacityFinder).opacity, 1.0);
+      expect(fake.pauseCount, base + 0);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(fake.pauseCount, base + 1);
+    },
+  );
+
+  testWidgets(
+    'after switchSource to source 2, error emitted by fake platform on texture 1 does not skip or exhaust',
+    (tester) async {
+      final fake = _registerFakePlayer();
+      await _pushPlayer(tester, title: 'Switch Err', streams: _twoStreams);
+      fake.emitInitialized(1);
+      await _flushPlayerEngine(tester);
+
+      await tester.tap(find.byKey(const Key('player-sources')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Source 2'));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      fake.emitInitialized(2);
+      await _flushPlayerEngine(tester);
+
+      // Emit error on old texture 1
+      fake.emitError(1, PlatformException(code: 'ERR', message: 'stale'));
+      await _flushPlayerEngine(tester);
+
+      expect(fake.createCount, 2);
+      expect(
+        find.text('All 2 sources for this channel are offline.'),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets('hide timer does not hide while source sheet is open', (
+    tester,
+  ) async {
+    final fake = _registerFakePlayer();
+    await _pushPlayer(tester, title: 'Sheet Timer', streams: _twoStreams);
+    fake.emitInitialized(1);
+    await _flushPlayerEngine(tester);
+
+    await tester.tap(find.byKey(const Key('player-sources')));
+    await tester.pumpAndSettle();
+
+    final opacityFinder = find.byType(AnimatedOpacity);
+    expect(tester.widget<AnimatedOpacity>(opacityFinder).opacity, 1.0);
+
+    await tester.pump(const Duration(seconds: 6));
+    expect(tester.widget<AnimatedOpacity>(opacityFinder).opacity, 1.0);
+  });
+
+  testWidgets(
+    'remote with select: play button has focus on entry, select pauses; after auto-hide, one select reveals, next selects',
+    (tester) async {
+      final fake = _registerFakePlayer();
+      await _pushPlayer(tester, title: 'Select Test', streams: _twoStreams);
+      fake.emitInitialized(1);
+      await _flushPlayerEngine(tester);
+      final base = fake.pauseCount;
+
+      expect(fake.pauseCount, base + 0);
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      expect(fake.pauseCount, base + 1);
+
+      // Paused: the controls deliberately stay up. Resume, then they auto-hide.
+      final plays = fake.playCount;
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      expect(fake.playCount, plays + 1);
+
+      await tester.pump(const Duration(seconds: 4));
+      final opacityFinder = find.byType(AnimatedOpacity);
+      expect(tester.widget<AnimatedOpacity>(opacityFinder).opacity, 0.0);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      expect(tester.widget<AnimatedOpacity>(opacityFinder).opacity, 1.0);
+      expect(fake.pauseCount, base + 1);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      expect(fake.pauseCount, base + 2);
+    },
+  );
+
+  testWidgets(
+    'manual failover: switch to source of 3-stream channel, make it fail, advances to source 3',
+    (tester) async {
+      final fake = _registerFakePlayer();
+      await _pushPlayer(tester, title: 'Manual Fail', streams: _threeStreams);
+      fake.emitInitialized(1);
+      await _flushPlayerEngine(tester);
+
+      await tester.tap(find.byKey(const Key('player-sources')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Source 2'));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      fake.emitInitialized(2);
+      await _flushPlayerEngine(tester);
+
+      // Fail source 1 (texture 2)
+      fake.emitError(2, PlatformException(code: 'ERR', message: 'failed'));
+      await _flushPlayerEngine(tester);
+
+      expect(fake.createCount, 3);
+      expect(fake.dataSources[2].uri, 'https://example.com/fallback.mp4');
+    },
+  );
+
+  testWidgets(
+    'exhaustion while sheet open: open sheet on 2 streams, fail both, pick Source 1 in sheet restarts playback',
+    (tester) async {
+      final fake = _registerFakePlayer();
+      await _pushPlayer(tester, title: 'Exhaust Sheet', streams: _twoStreams);
+      fake.emitInitialized(1);
+      await _flushPlayerEngine(tester);
+
+      fake.emitError(1, PlatformException(code: 'ERR', message: 's0 fail'));
+      await _flushPlayerEngine(tester);
+      fake.emitInitialized(2);
+      await _flushPlayerEngine(tester);
+      fake.emitError(2, PlatformException(code: 'ERR', message: 's1 fail'));
+      await _flushPlayerEngine(tester);
+
+      expect(
+        find.text('All 2 sources for this channel are offline.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('player-sources')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Source 1'));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(
+        find.text('All 2 sources for this channel are offline.'),
+        findsNothing,
+      );
+      expect(fake.createCount, 3);
+      expect(fake.dataSources[2].uri, 'https://example.com/primary.mp4');
+    },
+  );
+
+  testWidgets(
+    'single stream channel whose source failed shows controls and sources button; picking Source 1 retries',
+    (tester) async {
+      final fake = _registerFakePlayer();
+      await _pushPlayer(
+        tester,
+        title: 'Single Stream',
+        streams: [_twoStreams[0]],
+      );
+      fake.emitInitialized(1);
+      await _flushPlayerEngine(tester);
+
+      fake.emitError(1, PlatformException(code: 'ERR', message: 'offline'));
+      await _flushPlayerEngine(tester);
+
+      expect(
+        find.text('The only source for this channel is offline.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('player-sources')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('player-sources')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Source 1'));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(
+        find.text('The only source for this channel is offline.'),
+        findsNothing,
+      );
+      expect(fake.createCount, 2);
+    },
+  );
+
+  testWidgets(
+    'the tap surface is a sibling above the video, never its parent',
+    (tester) async {
+      final fake = _registerFakePlayer();
+      await _pushPlayer(tester, title: 'Platform View', streams: _twoStreams);
+      fake.emitInitialized(1);
+      await _flushPlayerEngine(tester);
+
+      // On iOS the video is a native platform view that claims every touch
+      // inside a GestureDetector wrapping it, so a wrapping detector never saw
+      // the tap and the hidden controls could not be revealed on a device.
+      expect(find.byKey(const Key('player-tap-surface')), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.byType(BetterPlayer),
+          matching: find.byKey(const Key('player-tap-surface')),
+        ),
+        findsNothing,
+      );
+    },
+  );
 }

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tiwee/core/utils/sleep_timer.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/gen/assets.gen.dart';
+import 'package:tiwee/presentation/screens/home/player_controls.dart';
 
 /// Full screen player for a channel.
 ///
@@ -30,12 +31,58 @@ class _PlayerState extends ConsumerState<Player> {
   bool _exhausted = false;
   bool _inInitState = false;
 
+  bool _controlsVisible = true;
+  Timer? _hideTimer;
+  bool _playing = true;
+  bool _buffering = true;
+  bool _muted = false;
+  int _sourceIndex = 0;
+  bool _pickerOpen = false;
+
+  final FocusNode _keyFocus = FocusNode(debugLabel: 'player keys');
+  final FocusNode _playFocus = FocusNode(debugLabel: 'player play');
+
   @override
   void initState() {
     super.initState();
     _inInitState = true;
     unawaited(_startAttempt(0));
     _inInitState = false;
+    _showControls();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _playFocus.requestFocus();
+      }
+    });
+  }
+
+  void _showControls() {
+    if (!mounted) return;
+    _hideTimer?.cancel();
+    final wasHidden = !_controlsVisible;
+    setState(() {
+      _controlsVisible = true;
+    });
+    if (wasHidden) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _controlsVisible) {
+          _playFocus.requestFocus();
+        }
+      });
+    }
+    if (!_exhausted) {
+      _hideTimer = Timer(const Duration(seconds: 4), () {
+        if (!mounted) return;
+        if (_playing && !_pickerOpen && !_exhausted) {
+          setState(() {
+            _controlsVisible = false;
+          });
+          _keyFocus.requestFocus();
+        } else {
+          _showControls();
+        }
+      });
+    }
   }
 
   PlayerConfiguration _configuration() {
@@ -49,25 +96,18 @@ class _PlayerState extends ConsumerState<Player> {
       ),
       errorBuilder: (context, message) =>
           _PlaybackMessage(title: widget.title, message: message),
-      controlsConfiguration: PlayerControlsConfiguration(
-        // Live TV has no timeline to scrub or duration to show.
+      controlsConfiguration: const PlayerControlsConfiguration(
         enableProgressBar: false,
         enableProgressText: false,
         enableSkips: false,
         enablePlaybackSpeed: false,
-        loadingWidget: SizedBox(
-          width: 100,
-          child: Assets.animation.spinner.lottie(
-            width: 60,
-            repeat: true,
-            reverse: true,
-          ),
-        ),
+        showControls: false,
       ),
     );
   }
 
   Future<void> _startAttempt(int sourceIndex) async {
+    _sourceIndex = sourceIndex;
     final attempt = _attempt;
     void listener(PlayerEvent event) => _onPlayerEvent(attempt, event);
     final controller = BetterPlayerController(_configuration())
@@ -105,16 +145,32 @@ class _PlayerState extends ConsumerState<Player> {
 
   void _onPlayerEvent(int attempt, PlayerEvent event) {
     if (attempt != _attempt || !mounted) return;
-    if (event.betterPlayerEventType == PlayerEventType.exception) {
+    final type = event.betterPlayerEventType;
+    if (type == PlayerEventType.exception) {
       _handleAttemptFailure(attempt);
+    } else if (type == PlayerEventType.play) {
+      setState(() {
+        _playing = true;
+        _buffering = false;
+      });
+    } else if (type == PlayerEventType.pause) {
+      setState(() {
+        _playing = false;
+      });
+      _showControls();
+    } else if (type == PlayerEventType.bufferingStart) {
+      setState(() {
+        _buffering = true;
+      });
+    } else if (type == PlayerEventType.bufferingEnd ||
+        type == PlayerEventType.initialized) {
+      setState(() {
+        _buffering = false;
+      });
     }
   }
 
-  void _handleAttemptFailure(int failedAttempt) {
-    if (!mounted || failedAttempt != _attempt) return;
-
-    // Bump _attempt before detaching/disposing so duplicate or late events from
-    // the dying controller are ignored while _postEvent finishes iterating.
+  void _replaceController(int nextIndex) {
     _attempt++;
     final oldController = _controller;
     final oldListener = _controllerListener;
@@ -126,12 +182,30 @@ class _PlayerState extends ConsumerState<Player> {
       }),
     );
 
-    final nextIndex = failedAttempt + 1;
+    _playing = true;
+    _buffering = true;
+    _muted = false;
+
+    unawaited(_startAttempt(nextIndex));
+    if (!_inInitState && mounted) {
+      setState(() {});
+    }
+  }
+
+  void _handleAttemptFailure(int failedAttempt) {
+    if (!mounted || failedAttempt != _attempt) return;
+
+    final nextIndex = _sourceIndex + 1;
     if (nextIndex >= widget.streams.length) {
+      _hideTimer?.cancel();
       if (_inInitState) {
         _exhausted = true;
+        _controlsVisible = true;
       } else {
-        setState(() => _exhausted = true);
+        setState(() {
+          _exhausted = true;
+          _controlsVisible = true;
+        });
       }
       return;
     }
@@ -140,14 +214,39 @@ class _PlayerState extends ConsumerState<Player> {
       'Tiwee: source failed, trying ${nextIndex + 1}/'
       '${widget.streams.length} for ${widget.title}',
     );
-    unawaited(_startAttempt(nextIndex));
-    if (!_inInitState && mounted) {
-      setState(() {});
+    _replaceController(nextIndex);
+  }
+
+  void _switchSource(int index) {
+    if (index < 0 || index >= widget.streams.length) return;
+    if (index == _sourceIndex && !_exhausted) return;
+    _exhausted = false;
+    _replaceController(index);
+    _showControls();
+  }
+
+  void _togglePlay() {
+    if (_exhausted || !_controller.isEngineReady) return;
+    if (_controller.isPlaying() == true) {
+      unawaited(_controller.pause());
+    } else {
+      unawaited(_controller.play());
     }
+  }
+
+  void _toggleMute() {
+    if (_exhausted || !_controller.isEngineReady) return;
+    setState(() {
+      _muted = !_muted;
+    });
+    unawaited(_controller.setVolume(_muted ? 0 : 1));
   }
 
   @override
   void dispose() {
+    _hideTimer?.cancel();
+    _keyFocus.dispose();
+    _playFocus.dispose();
     _controller
       ..removeEventsListener(_controllerListener)
       ..dispose();
@@ -172,36 +271,116 @@ class _PlayerState extends ConsumerState<Player> {
       );
     });
 
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: SafeArea(
-        child: Stack(
-          children: [
-            Center(
-              child: _exhausted
-                  ? _PlaybackMessage(
-                      title: widget.title,
-                      message: widget.streams.length == 1
-                          ? 'The only source for this channel is offline.'
-                          : 'All ${widget.streams.length} sources for this '
-                                'channel are offline.',
-                    )
-                  : BetterPlayer(
-                      key: ValueKey(_attempt),
-                      controller: _controller,
-                    ),
-            ),
-            Positioned(
-              top: 4,
-              left: 4,
-              child: IconButton(
-                onPressed: () => Navigator.of(context).maybePop(),
-                icon: const Icon(Icons.arrow_back),
-                color: Colors.white,
-                tooltip: 'Back',
+    final visible = _controlsVisible || _exhausted;
+
+    return Focus(
+      focusNode: _keyFocus,
+      autofocus: true,
+      onKeyEvent: (node, event) {
+        if (event is KeyDownEvent) {
+          if (!_controlsVisible) {
+            _showControls();
+            final key = event.logicalKey;
+            if (key == LogicalKeyboardKey.select ||
+                key == LogicalKeyboardKey.enter ||
+                key == LogicalKeyboardKey.arrowUp ||
+                key == LogicalKeyboardKey.arrowDown ||
+                key == LogicalKeyboardKey.arrowLeft ||
+                key == LogicalKeyboardKey.arrowRight) {
+              return KeyEventResult.handled;
+            }
+          } else {
+            _showControls();
+          }
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: SafeArea(
+          child: Stack(
+            children: [
+              Center(
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    if (_exhausted)
+                      _PlaybackMessage(
+                        title: widget.title,
+                        message: widget.streams.length == 1
+                            ? 'The only source for this channel is offline.'
+                            : 'All ${widget.streams.length} sources for this '
+                                  'channel are offline.',
+                      )
+                    else
+                      BetterPlayer(
+                        key: ValueKey(_attempt),
+                        controller: _controller,
+                      ),
+                    if (_buffering && !_exhausted)
+                      IgnorePointer(
+                        child: SizedBox(
+                          width: 100,
+                          child: Assets.animation.spinner.lottie(
+                            width: 60,
+                            repeat: true,
+                            reverse: true,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-          ],
+              // A sibling ABOVE the video, not a parent of it: on iOS the video
+              // is a native platform view that claims every touch inside a
+              // GestureDetector that wraps it, so taps never revealed the
+              // controls. Hit testing stops at this opaque layer, so the
+              // platform view never sees the touch.
+              Positioned.fill(
+                child: GestureDetector(
+                  key: const Key('player-tap-surface'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    if (_controlsVisible && !_exhausted) {
+                      setState(() {
+                        _controlsVisible = false;
+                      });
+                      _keyFocus.requestFocus();
+                    } else {
+                      _showControls();
+                    }
+                  },
+                ),
+              ),
+              Positioned.fill(
+                child: PlayerControls(
+                  title: widget.title,
+                  visible: visible,
+                  playing: _playing,
+                  buffering: _buffering,
+                  muted: _muted,
+                  sourceIndex: _sourceIndex,
+                  sourceCount: widget.streams.length,
+                  canRetry: _exhausted,
+                  onBack: () => Navigator.of(context).maybePop(),
+                  onTogglePlay: _togglePlay,
+                  onToggleMute: _toggleMute,
+                  onSelectSource: _switchSource,
+                  onInteraction: _showControls,
+                  onSourcePickerChanged: (open) {
+                    if (!mounted) return;
+                    _pickerOpen = open;
+                    if (open) {
+                      _hideTimer?.cancel();
+                    } else {
+                      _showControls();
+                    }
+                  },
+                  playFocusNode: _playFocus,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
