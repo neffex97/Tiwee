@@ -163,6 +163,13 @@ _ExtInfMeta? _parseExtInf(String line) {
     }
   }
 
+  if (splitIndex == -1) {
+    // A stray quote makes the delimiter look quoted. It follows the last
+    // attribute, so take the first comma after the last quote, or the last
+    // comma of all when the name has quotes too.
+    splitIndex = line.indexOf(',', line.lastIndexOf('"') + 1);
+    if (splitIndex == -1) splitIndex = line.lastIndexOf(',');
+  }
   if (splitIndex == -1) return null;
 
   final attrSection = line.substring(_extInfPrefix.length, splitIndex);

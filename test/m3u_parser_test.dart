@@ -4,6 +4,22 @@ import 'package:tiwee/domain/entities/playlist_entity.dart';
 
 void main() {
   group('parseM3u', () {
+    test('keeps a channel with a stray quote in its attributes', () {
+      const names = {
+        '#EXTINF:-1 tvg-name="News 24" HD" group-title="News",News 24':
+            'News 24',
+        '#EXTINF:-1 tvg-name="A" HD" group-title="News",News, late':
+            'News, late',
+        '#EXTINF:-1 tvg-name="A" B" group-title="News",The "Best" TV':
+            'The "Best" TV',
+      };
+      names.forEach((line, name) {
+        final entries = parseM3u('#EXTM3U\n$line\nhttp://h/a.m3u8\n');
+        expect(entries.map((entry) => entry.name), [name], reason: line);
+        expect(entries.single.group, 'News');
+      });
+    });
+
     test('parses name, group, logo, tvg-id, tvg-country', () {
       const source = '''
 #EXTM3U
