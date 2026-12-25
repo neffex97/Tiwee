@@ -195,7 +195,6 @@ class PlayerControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final narrow = MediaQuery.sizeOf(context).width < 420;
-    final elementGap = narrow ? 4.0 : 8.0;
 
     return IgnorePointer(
       ignoring: !visible,
@@ -210,320 +209,23 @@ class PlayerControls extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // Top scrim gradient
-                const Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: 90,
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Colors.black54, Colors.transparent],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                // Bottom scrim gradient
-                const Positioned(
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
-                  height: 90,
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.bottomCenter,
-                          end: Alignment.topCenter,
-                          colors: [Colors.black54, Colors.transparent],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                // Top row
+                const Align(alignment: Alignment.topCenter, child: _TopShade()),
                 Align(
                   alignment: Alignment.topCenter,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                    child: Row(
-                      children: [
-                        _RoundButton(
-                          size: 48,
-                          outlined: true,
-                          icon: const Icon(
-                            Icons.arrow_back,
-                            color: Colors.white,
-                            size: 24,
-                          ),
-                          tooltip: 'Back',
-                          key: const Key('player-back'),
-                          onPressed: onBack,
-                        ),
-                        SizedBox(width: narrow ? 4 : 14),
-                        Expanded(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Row(
-                                children: [
-                                  const Flexible(
-                                    child: Text(
-                                      'Live',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: Colors.white70,
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                  ),
-                                  if (sourceCount > 1) ...[
-                                    const Text(
-                                      ' · ',
-                                      style: TextStyle(
-                                        color: Colors.white38,
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                    Flexible(
-                                      child: Text(
-                                        'Source ${sourceIndex + 1} of $sourceCount',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white70,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        SizedBox(width: elementGap),
-                        _RoundButton(
-                          size: 40,
-                          outlined: false,
-                          icon: const Icon(
-                            Icons.info,
-                            color: Colors.white,
-                            size: 22,
-                          ),
-                          tooltip: 'Channel info',
-                          key: const Key('player-info'),
-                          onPressed: () => _showInfo(context),
-                        ),
-                        SizedBox(width: elementGap),
-                        _RoundButton(
-                          size: 40,
-                          outlined: false,
-                          icon: const Icon(
-                            Icons.settings,
-                            color: Colors.white,
-                            size: 22,
-                          ),
-                          tooltip: 'Settings',
-                          key: const Key('player-sources'),
-                          onPressed: () => _showSources(context),
-                        ),
-                      ],
-                    ),
+                  child: SafeArea(
+                    bottom: false,
+                    minimum: narrow
+                        ? const EdgeInsets.fromLTRB(12, 12, 4, 0)
+                        : const EdgeInsets.fromLTRB(32, 22, 24, 0),
+                    child: _buildTopRow(context, narrow: narrow),
                   ),
                 ),
-                // Bottom bar
                 Align(
                   alignment: Alignment.bottomCenter,
-                  child: Container(
-                    margin: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                    height: 56,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    decoration: BoxDecoration(
-                      color: const Color(0x80101020),
-                      borderRadius: BorderRadius.circular(28),
-                    ),
-                    child: Row(
-                      children: [
-                        _RoundButton(
-                          size: 36,
-                          outlined: true,
-                          focusNode: playFocusNode,
-                          icon: canRetry
-                              ? const Icon(
-                                  Icons.refresh_rounded,
-                                  color: Colors.white,
-                                  size: 20,
-                                )
-                              : buffering
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : Icon(
-                                  playing
-                                      ? Icons.pause_rounded
-                                      : Icons.play_arrow_rounded,
-                                  color: Colors.white,
-                                  size: 20,
-                                ),
-                          tooltip: canRetry
-                              ? 'Retry'
-                              : playing
-                              ? 'Pause'
-                              : 'Play',
-                          key: const Key('player-play-pause'),
-                          onPressed: onTogglePlay,
-                        ),
-                        if (sourceCount > 1 && !narrow) ...[
-                          _RoundButton(
-                            size: 36,
-                            outlined: false,
-                            icon: const Icon(
-                              Icons.skip_previous_rounded,
-                              color: Colors.white,
-                              size: 24,
-                            ),
-                            tooltip: 'Previous source',
-                            key: const Key('player-prev-source'),
-                            onPressed: () => onSelectSource(
-                              (sourceIndex - 1 + sourceCount) % sourceCount,
-                            ),
-                          ),
-                          _RoundButton(
-                            size: 36,
-                            outlined: false,
-                            icon: const Icon(
-                              Icons.skip_next_rounded,
-                              color: Colors.white,
-                              size: 24,
-                            ),
-                            tooltip: 'Next source',
-                            key: const Key('player-next-source'),
-                            onPressed: () =>
-                                onSelectSource((sourceIndex + 1) % sourceCount),
-                          ),
-                        ],
-                        _RoundButton(
-                          size: 36,
-                          outlined: false,
-                          icon: Icon(
-                            muted
-                                ? Icons.volume_off_outlined
-                                : Icons.volume_up_outlined,
-                            color: Colors.white,
-                            size: 22,
-                          ),
-                          tooltip: muted ? 'Unmute' : 'Mute',
-                          key: const Key('player-mute'),
-                          onPressed: onToggleMute,
-                        ),
-                        const SizedBox(width: 14),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: const BoxDecoration(
-                                color: Colors.red,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            const Text(
-                              'LIVE',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0.6,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: SizedBox(
-                            height: 20,
-                            key: const Key('player-live-bar'),
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                Positioned.fill(
-                                  child: Center(
-                                    child: Container(
-                                      height: 2,
-                                      decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        borderRadius: BorderRadius.circular(1),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                Positioned(
-                                  right: 0,
-                                  top: 2,
-                                  child: Container(
-                                    width: 16,
-                                    height: 16,
-                                    decoration: BoxDecoration(
-                                      color: kPurple,
-                                      shape: BoxShape.circle,
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: kPurple.withValues(alpha: 0.5),
-                                          blurRadius: 8,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        SizedBox(width: elementGap),
-                        _RoundButton(
-                          size: 36,
-                          outlined: false,
-                          icon: Icon(
-                            fullScreen
-                                ? Icons.fullscreen_exit_rounded
-                                : Icons.fullscreen_rounded,
-                            color: Colors.white,
-                            size: 24,
-                          ),
-                          tooltip: fullScreen
-                              ? 'Exit full screen'
-                              : 'Full screen',
-                          key: const Key('player-full-screen'),
-                          onPressed: onToggleFullScreen,
-                        ),
-                      ],
-                    ),
+                  child: SafeArea(
+                    top: false,
+                    minimum: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    child: _buildBar(narrow: narrow),
                   ),
                 ),
               ],
@@ -533,24 +235,327 @@ class PlayerControls extends StatelessWidget {
       ),
     );
   }
+
+  Widget _buildTopRow(BuildContext context, {required bool narrow}) {
+    return Row(
+      children: [
+        _RoundButton(
+          key: const Key('player-back'),
+          size: 54,
+          ring: 54,
+          ringColor: Colors.white54,
+          icon: const CustomPaint(
+            size: Size(20, 16),
+            painter: _BackArrowPainter(),
+          ),
+          tooltip: 'Back',
+          onPressed: onBack,
+        ),
+        SizedBox(width: narrow ? 12 : 22),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 19,
+                  height: 1.25,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              DefaultTextStyle.merge(
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _soft,
+                  fontSize: 16,
+                  height: 1.4,
+                  fontWeight: FontWeight.w300,
+                ),
+                child: Row(
+                  children: [
+                    const Flexible(child: Text('Live')),
+                    if (sourceCount > 1) ...[
+                      const Text(' · '),
+                      Flexible(
+                        child: Text(
+                          'Source ${sourceIndex + 1} of $sourceCount',
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        _RoundButton(
+          key: const Key('player-info'),
+          icon: const Icon(Icons.error, color: _soft, size: 25),
+          tooltip: 'Channel info',
+          onPressed: () => _showInfo(context),
+        ),
+        SizedBox(width: narrow ? 0 : 10),
+        _RoundButton(
+          key: const Key('player-sources'),
+          icon: const Icon(Icons.settings_rounded, color: _soft, size: 25),
+          tooltip: 'Settings',
+          onPressed: () => _showSources(context),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBar({required bool narrow}) {
+    return Container(
+      key: const Key('player-bar'),
+      height: 68,
+      padding: const EdgeInsets.fromLTRB(16, 0, 14, 0),
+      decoration: const ShapeDecoration(
+        color: Color(0xa6000000),
+        shape: StadiumBorder(),
+      ),
+      child: Row(
+        children: [
+          _RoundButton(
+            key: const Key('player-play-pause'),
+            ring: 30,
+            ringWidth: 1.8,
+            focusNode: playFocusNode,
+            icon: canRetry
+                ? const Icon(
+                    Icons.refresh_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  )
+                : buffering
+                ? const SizedBox.square(
+                    dimension: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : Icon(
+                    playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  ),
+            tooltip: canRetry
+                ? 'Retry'
+                : playing
+                ? 'Pause'
+                : 'Play',
+            onPressed: onTogglePlay,
+          ),
+          if (sourceCount > 1 && !narrow) ...[
+            _RoundButton(
+              key: const Key('player-prev-source'),
+              icon: const Icon(
+                Icons.skip_previous_rounded,
+                color: Colors.white,
+                size: 25,
+              ),
+              tooltip: 'Previous source',
+              onPressed: () =>
+                  onSelectSource((sourceIndex - 1 + sourceCount) % sourceCount),
+            ),
+            _RoundButton(
+              key: const Key('player-next-source'),
+              icon: const Icon(
+                Icons.skip_next_rounded,
+                color: Colors.white,
+                size: 25,
+              ),
+              tooltip: 'Next source',
+              onPressed: () => onSelectSource((sourceIndex + 1) % sourceCount),
+            ),
+          ],
+          _RoundButton(
+            key: const Key('player-mute'),
+            icon: Icon(
+              muted ? Icons.volume_off_outlined : Icons.volume_up_outlined,
+              color: Colors.white,
+              size: 24,
+            ),
+            tooltip: muted ? 'Unmute' : 'Mute',
+            onPressed: onToggleMute,
+          ),
+          SizedBox(width: narrow ? 8 : 18),
+          const _LiveBadge(),
+          const SizedBox(width: 14),
+          const Expanded(child: _LiveLine(key: Key('player-live-bar'))),
+          SizedBox(width: narrow ? 6 : 18),
+          _RoundButton(
+            key: const Key('player-full-screen'),
+            icon: Icon(
+              fullScreen
+                  ? Icons.fullscreen_exit_rounded
+                  : Icons.fullscreen_rounded,
+              color: Colors.white,
+              size: 26,
+            ),
+            tooltip: fullScreen ? 'Exit full screen' : 'Full screen',
+            onPressed: onToggleFullScreen,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The quieter white of the second line and the top icons.
+const Color _soft = Color(0xd9ffffff);
+
+/// Keeps the title readable on a bright picture.
+class _TopShade extends StatelessWidget {
+  const _TopShade();
+
+  @override
+  Widget build(BuildContext context) {
+    return const IgnorePointer(
+      child: SizedBox(
+        height: 130,
+        width: double.infinity,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x80000000), Colors.transparent],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A solid arrow head with a short line behind it.
+class _BackArrowPainter extends CustomPainter {
+  const _BackArrowPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final middle = size.height / 2;
+    final head = Path()
+      ..addPolygon([
+        Offset(1.5, middle),
+        Offset(10, middle - 5.5),
+        Offset(10, middle + 5.5),
+      ], true);
+    final line = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas
+      ..drawPath(head, Paint()..color = Colors.white)
+      ..drawPath(head, line)
+      ..drawLine(Offset(10, middle), Offset(size.width - 1, middle), line);
+  }
+
+  @override
+  bool shouldRepaint(_BackArrowPainter oldDelegate) => false;
+}
+
+/// The red tag that marks live content all over the app.
+class _LiveBadge extends StatelessWidget {
+  const _LiveBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xffd9504c),
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        child: Text(
+          'LIVE',
+          maxLines: 1,
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.4,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The time line of a live stream: always at its end.
+class _LiveLine extends StatelessWidget {
+  const _LiveLine({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 20,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Container(
+            height: 3,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(1.5),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Container(
+              width: 20,
+              height: 20,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                // A lighter rim around the app's purple.
+                gradient: RadialGradient(
+                  colors: [kPurple, kPurple, Color(0xffb57bff)],
+                  stops: [0, 0.72, 0.9],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _RoundButton extends StatefulWidget {
   const _RoundButton({
-    required this.size,
-    required this.outlined,
     required this.icon,
     required this.tooltip,
     required this.onPressed,
+    this.size = 44,
+    this.ring,
+    this.ringColor = Colors.white,
+    this.ringWidth = 1,
     this.focusNode,
     super.key,
   });
 
-  final double size;
-  final bool outlined;
   final Widget icon;
   final String tooltip;
-  final VoidCallback? onPressed;
+  final VoidCallback onPressed;
+
+  /// The side of the area that takes taps and shows the focus.
+  final double size;
+
+  /// The diameter of the circle drawn around [icon], if there is one.
+  final double? ring;
+  final Color ringColor;
+  final double ringWidth;
   final FocusNode? focusNode;
 
   @override
@@ -561,47 +566,66 @@ class _RoundButtonState extends State<_RoundButton> {
   bool _focused = false;
 
   @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addHighlightModeListener(_onHighlightMode);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeHighlightModeListener(_onHighlightMode);
+    super.dispose();
+  }
+
+  void _onHighlightMode(FocusHighlightMode mode) => setState(() {});
+
+  @override
   Widget build(BuildContext context) {
-    final borderWidth = _focused ? 3.0 : 1.5;
-
-    final Widget child = SizedBox(
-      width: widget.size,
-      height: widget.size,
-      child: Material(
-        shape: const CircleBorder(),
-        color: Colors.transparent,
-        child: InkWell(
-          focusNode: widget.focusNode,
-          onFocusChange: (focused) => setState(() => _focused = focused),
-          customBorder: const CircleBorder(),
-          onTap: widget.onPressed,
-          child: Center(child: widget.icon),
-        ),
-      ),
-    );
-
-    final Widget button = widget.outlined
-        ? DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: borderWidth),
-            ),
-            child: child,
-          )
-        : DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: _focused ? Colors.white : Colors.transparent,
-                width: 2,
-              ),
-            ),
-            child: child,
-          );
+    // Play holds the focus from the start; on a touch screen that means nothing.
+    final highlighted =
+        _focused &&
+        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
 
     return Tooltip(
       message: widget.tooltip,
-      child: Semantics(button: true, label: widget.tooltip, child: button),
+      child: Semantics(
+        button: true,
+        label: widget.tooltip,
+        child: SizedBox.square(
+          dimension: widget.size,
+          child: Material(
+            shape: CircleBorder(
+              side: highlighted
+                  ? const BorderSide(color: Colors.white, width: 2.5)
+                  : BorderSide.none,
+            ),
+            color: highlighted ? Colors.white24 : Colors.transparent,
+            child: InkWell(
+              focusNode: widget.focusNode,
+              onFocusChange: (focused) => setState(() => _focused = focused),
+              customBorder: const CircleBorder(),
+              onTap: widget.onPressed,
+              child: Center(
+                child: widget.ring == null
+                    ? widget.icon
+                    : Container(
+                        width: widget.ring,
+                        height: widget.ring,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: widget.ringColor,
+                            width: widget.ringWidth,
+                          ),
+                        ),
+                        child: widget.icon,
+                      ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

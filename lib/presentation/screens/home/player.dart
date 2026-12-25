@@ -465,96 +465,95 @@ class _PlayerState extends ConsumerState<Player> {
       },
       child: Scaffold(
         backgroundColor: Colors.black,
-        body: SafeArea(
-          child: Stack(
-            children: [
-              Center(
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    if (_exhausted)
-                      _PlaybackMessage(
-                        title: widget.title,
-                        message: widget.streams.length == 1
-                            ? 'The only source for this channel is offline.'
-                            : 'All ${widget.streams.length} sources for this '
-                                  'channel are offline.',
-                      )
-                    else
-                      BetterPlayer(
-                        key: ValueKey(_attempt),
-                        controller: _controller,
-                      ),
-                    if (_buffering && !_exhausted)
-                      IgnorePointer(
-                        child: SizedBox(
-                          width: 100,
-                          child: Assets.animation.spinner.lottie(
-                            width: 60,
-                            repeat: true,
-                            reverse: true,
-                          ),
+        // The picture fills the screen; the controls keep clear of the notch.
+        body: Stack(
+          children: [
+            Center(
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  if (_exhausted)
+                    _PlaybackMessage(
+                      title: widget.title,
+                      message: widget.streams.length == 1
+                          ? 'The only source for this channel is offline.'
+                          : 'All ${widget.streams.length} sources for this '
+                                'channel are offline.',
+                    )
+                  else
+                    BetterPlayer(
+                      key: ValueKey(_attempt),
+                      controller: _controller,
+                    ),
+                  if (_buffering && !_exhausted)
+                    IgnorePointer(
+                      child: SizedBox(
+                        width: 100,
+                        child: Assets.animation.spinner.lottie(
+                          width: 60,
+                          repeat: true,
+                          reverse: true,
                         ),
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
-              // A sibling ABOVE the video, not a parent of it: on iOS the video
-              // is a native platform view that claims every touch inside a
-              // GestureDetector that wraps it, so taps never revealed the
-              // controls. Hit testing stops at this opaque layer, so the
-              // platform view never sees the touch.
-              Positioned.fill(
-                child: GestureDetector(
-                  key: const Key('player-tap-surface'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    if (_controlsVisible && !_exhausted) {
-                      setState(() {
-                        _controlsVisible = false;
-                      });
-                      _keyFocus.requestFocus();
-                    } else {
-                      _showControls();
-                    }
-                  },
-                ),
+            ),
+            // A sibling ABOVE the video, not a parent of it: on iOS the video
+            // is a native platform view that claims every touch inside a
+            // GestureDetector that wraps it, so taps never revealed the
+            // controls. Hit testing stops at this opaque layer, so the
+            // platform view never sees the touch.
+            Positioned.fill(
+              child: GestureDetector(
+                key: const Key('player-tap-surface'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  if (_controlsVisible && !_exhausted) {
+                    setState(() {
+                      _controlsVisible = false;
+                    });
+                    _keyFocus.requestFocus();
+                  } else {
+                    _showControls();
+                  }
+                },
               ),
-              Positioned.fill(
-                child: PlayerControls(
-                  title: widget.title,
-                  visible: visible,
-                  playing: _playing,
-                  buffering: _buffering,
-                  muted: _muted,
-                  fullScreen: _fullScreen,
-                  sourceIndex: _sourceIndex,
-                  sourceCount: widget.streams.length,
-                  canRetry: _exhausted,
-                  qualityChoices: qualityChoices(_trackHeights),
-                  selectedQuality: ref.watch(playerQualityProvider),
-                  onSelectQuality: _selectQuality,
-                  sourceQualities: [for (final s in widget.streams) s.quality],
-                  onBack: () => Navigator.of(context).maybePop(),
-                  onTogglePlay: _togglePlay,
-                  onToggleMute: _toggleMute,
-                  onToggleFullScreen: _toggleFullScreen,
-                  onSelectSource: _switchSource,
-                  onInteraction: _showControls,
-                  onSourcePickerChanged: (open) {
-                    if (!mounted) return;
-                    _pickerOpen = open;
-                    if (open) {
-                      _hideTimer?.cancel();
-                    } else {
-                      _showControls();
-                    }
-                  },
-                  playFocusNode: _playFocus,
-                ),
+            ),
+            Positioned.fill(
+              child: PlayerControls(
+                title: widget.title,
+                visible: visible,
+                playing: _playing,
+                buffering: _buffering,
+                muted: _muted,
+                fullScreen: _fullScreen,
+                sourceIndex: _sourceIndex,
+                sourceCount: widget.streams.length,
+                canRetry: _exhausted,
+                qualityChoices: qualityChoices(_trackHeights),
+                selectedQuality: ref.watch(playerQualityProvider),
+                onSelectQuality: _selectQuality,
+                sourceQualities: [for (final s in widget.streams) s.quality],
+                onBack: () => Navigator.of(context).maybePop(),
+                onTogglePlay: _togglePlay,
+                onToggleMute: _toggleMute,
+                onToggleFullScreen: _toggleFullScreen,
+                onSelectSource: _switchSource,
+                onInteraction: _showControls,
+                onSourcePickerChanged: (open) {
+                  if (!mounted) return;
+                  _pickerOpen = open;
+                  if (open) {
+                    _hideTimer?.cancel();
+                  } else {
+                    _showControls();
+                  }
+                },
+                playFocusNode: _playFocus,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

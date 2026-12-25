@@ -6,6 +6,8 @@ import 'package:tiwee/presentation/screens/home/player_controls.dart';
 import 'helpers.dart';
 
 void main() {
+  group('follows the design:', _designTests);
+
   testWidgets(
     'renders title, Live, source info and sources button appropriately',
     (tester) async {
@@ -837,4 +839,131 @@ void main() {
       expect(find.text('480p'), findsOneWidget);
     },
   );
+}
+
+/// The measures come from the player of the IPTVify design.
+void _designTests() {
+  Future<void> pump(WidgetTester tester, {EdgeInsets notch = EdgeInsets.zero}) {
+    setViewSize(tester, const Size(812, 375));
+    return pumpApp(
+      tester,
+      wrapInScaffold: false,
+      Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(padding: notch),
+          child: Scaffold(
+            body: PlayerControls(
+              title: 'News Channel',
+              visible: true,
+              playing: true,
+              buffering: false,
+              muted: false,
+              fullScreen: false,
+              sourceIndex: 0,
+              sourceCount: 3,
+              canRetry: false,
+              qualityChoices: const [0],
+              selectedQuality: 0,
+              onSelectQuality: (_) {},
+              sourceQualities: const [],
+              onBack: () {},
+              onTogglePlay: () {},
+              onToggleMute: () {},
+              onToggleFullScreen: () {},
+              onSelectSource: (_) {},
+              onInteraction: () {},
+              onSourcePickerChanged: (_) {},
+              playFocusNode: FocusNode(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('the bottom bar is a wide pill close to the screen edges', (
+    tester,
+  ) async {
+    await pump(tester);
+
+    expect(
+      tester.getRect(find.byKey(const Key('player-bar'))),
+      const Rect.fromLTRB(12, 295, 800, 363),
+    );
+  });
+
+  testWidgets('the buttons of the bar are evenly spaced and easy to hit', (
+    tester,
+  ) async {
+    await pump(tester);
+
+    final buttons = [
+      for (final key in const [
+        'player-play-pause',
+        'player-prev-source',
+        'player-next-source',
+        'player-mute',
+      ])
+        tester.getRect(find.byKey(Key(key))),
+    ];
+    for (final rect in buttons) {
+      expect(rect.size, const Size.square(44));
+    }
+    final gaps = [
+      for (var i = 1; i < buttons.length; i++)
+        buttons[i].center.dx - buttons[i - 1].center.dx,
+    ];
+    expect(gaps.toSet(), hasLength(1));
+  });
+
+  testWidgets('the controls stay clear of the notch', (tester) async {
+    await pump(
+      tester,
+      notch: const EdgeInsets.only(left: 62, right: 62, bottom: 21),
+    );
+
+    expect(
+      tester.getRect(find.byKey(const Key('player-bar'))),
+      const Rect.fromLTRB(62, 286, 750, 354),
+    );
+    expect(
+      tester.getRect(find.byKey(const Key('player-back'))).left,
+      greaterThanOrEqualTo(62),
+    );
+  });
+
+  testWidgets('only a remote or keyboard shows which button has the focus', (
+    tester,
+  ) async {
+    addTearDown(
+      () => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic,
+    );
+    ShapeBorder? shapeOfInfo() => tester
+        .widget<Material>(
+          find.descendant(
+            of: find.byKey(const Key('player-info')),
+            matching: find.byType(Material),
+          ),
+        )
+        .shape;
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTouch;
+    await pump(tester);
+    Focus.of(
+      tester.element(
+        find.descendant(
+          of: find.byKey(const Key('player-info')),
+          matching: find.byType(Icon),
+        ),
+      ),
+    ).requestFocus();
+    await tester.pump();
+    expect(shapeOfInfo(), const CircleBorder());
+
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    await tester.pump();
+    expect(shapeOfInfo(), isNot(const CircleBorder()));
+  });
 }

@@ -491,6 +491,29 @@ void main() {
     },
   );
 
+  testWidgets('the picture reaches the screen edges beside a notch', (
+    tester,
+  ) async {
+    registerFakePlayer();
+    setViewSize(tester, const Size(812, 375));
+    tester.view.padding = const FakeViewPadding(
+      left: 62,
+      right: 62,
+      bottom: 21,
+    );
+    await _pushPlayer(tester, title: 'Live News', streams: _twoStreams);
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(
+      tester.getRect(find.byKey(const Key('player-tap-surface'))),
+      const Rect.fromLTRB(0, 0, 812, 375),
+    );
+    expect(
+      tester.getRect(find.byKey(const Key('player-bar'))),
+      const Rect.fromLTRB(62, 286, 750, 354),
+    );
+  });
+
   testWidgets('controls show title and Live, and play/pause button works', (
     tester,
   ) async {
