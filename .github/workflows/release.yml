@@ -1,0 +1,47 @@
+name: Release APKs
+
+# Builds the unsigned release APKs for a tag. F-Droid rebuilds the same tag at
+# the same path and compares the result, so the APKs published on GitHub must
+# be these files, signed locally with the release key.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - { apk: app-armeabi-v7a-release, args: --split-per-abi --target-platform=android-arm }
+          - { apk: app-arm64-v8a-release, args: --split-per-abi --target-platform=android-arm64 }
+          - { apk: app-x86_64-release, args: --split-per-abi --target-platform=android-x64 }
+          - { apk: app-release, args: '' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install the pinned Flutter version
+        run: |
+          version=$(sed -n -E 's/.*"flutter": *"([^"]+)".*/\1/p' .fvmrc)
+          git clone --depth 1 -b "$version" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build
+        run: |
+          export PUB_CACHE="$(pwd)/.pub-cache"
+          # Leave the APK unsigned, as F-Droid does.
+          sed -i '/signingConfig = /d' android/app/build.gradle
+          flutter config --no-analytics
+          flutter pub get --enforce-lockfile
+          flutter build apk --release ${{ matrix.args }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.apk }}-unsigned
+          path: build/app/outputs/flutter-apk/${{ matrix.apk }}.apk
+          if-no-files-found: error
