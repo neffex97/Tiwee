@@ -5,6 +5,8 @@ import 'package:tiwee/core/theme/app_colors.dart';
 import 'package:tiwee/presentation/shell/app_drawer.dart';
 import 'package:tiwee/presentation/shell/app_menu.dart';
 import 'package:tiwee/presentation/shell/window_class.dart';
+import 'package:tiwee/presentation/widgets/app_logo.dart';
+import 'package:tiwee/presentation/widgets/app_menu_glyph.dart';
 
 /// 50px logo plus the 10px vertical padding above and below it.
 const double kAppTopBarHeight = 70;
@@ -18,8 +20,14 @@ const TextStyle kAppTopBarTitleStyle = TextStyle(
 
 const double _horizontalPadding = 18;
 
-/// Logo, 5px gap and the 16px divider.
-const double _fixedWidth = 50 + 5 + 16;
+const double _logoSize = 50;
+const double _logoGap = 8;
+const double _dividerWidth = 16;
+
+/// Space between the bell and the menu button where there is room for it.
+const double _buttonGap = 12;
+
+const double _fixedWidth = _logoSize + _logoGap + _dividerWidth;
 
 /// Below 600 wide the bar drops the app name and uses a smaller logo and
 /// padding, so the page title has the room: in Roboto "Saved shows" next to
@@ -123,29 +131,16 @@ class _TopBarContent extends ConsumerWidget {
           final remaining =
               (constraints.maxWidth -
                       _fixedWidth -
-                      2 * kMinInteractiveDimension)
+                      kMinInteractiveDimension -
+                      _buttonGap -
+                      _logoSize)
                   .clamp(0.0, double.infinity);
-          final logoSize = compact ? _compactLogoSize : 50.0;
+          final logoSize = compact ? _compactLogoSize : _logoSize;
           return Row(
             children: [
-              Container(
-                width: logoSize,
-                height: logoSize,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(logoSize * 0.3),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xff6A359C), Color(0xff9969C7)],
-                  ),
-                ),
-                child: const Icon(
-                  Icons.videocam_rounded,
-                  color: Colors.white,
-                ),
-              ),
+              AppLogo(size: logoSize),
               if (!compact) ...[
-                const SizedBox(width: 5),
+                const SizedBox(width: _logoGap),
                 ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: remaining * 0.4),
                   child: const FittedBox(
@@ -167,8 +162,12 @@ class _TopBarContent extends ConsumerWidget {
                 ),
               ],
               const SizedBox(
-                height: 35,
-                child: VerticalDivider(color: Colors.grey, thickness: 1),
+                height: 34,
+                child: VerticalDivider(
+                  width: _dividerWidth,
+                  color: Colors.white24,
+                  thickness: 1,
+                ),
               ),
               Expanded(
                 child: Align(
@@ -187,29 +186,61 @@ class _TopBarContent extends ConsumerWidget {
                 tooltip: 'Notifications',
                 color: Colors.white,
                 onPressed: () => showNoticesPanel(context, ref),
-                icon: Badge(
-                  key: hasNotices ? const Key('top-bar-bell-dot') : null,
-                  isLabelVisible: hasNotices,
-                  smallSize: 9,
-                  backgroundColor: Colors.orange,
-                  child: const Icon(Icons.notifications_none),
-                ),
+                icon: _Bell(hasNotices: hasNotices),
               ),
-              IconButton.filled(
+              if (!compact) const SizedBox(width: _buttonGap),
+              IconButton(
                 key: const Key('top-bar-menu'),
                 tooltip: 'Menu',
-                style: IconButton.styleFrom(
-                  shape: const CircleBorder(),
-                  backgroundColor: context.colors.card,
-                  foregroundColor: Colors.white,
+                style: ButtonStyle(
+                  fixedSize: WidgetStatePropertyAll(Size.square(logoSize)),
+                  padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+                  shape: const WidgetStatePropertyAll(CircleBorder()),
+                  // The ring thickens on focus so a D-pad user can find it.
+                  side: WidgetStateProperty.resolveWith(
+                    (states) => states.contains(WidgetState.focused)
+                        ? const BorderSide(color: Colors.white, width: 2)
+                        : const BorderSide(color: Colors.white24),
+                  ),
                 ),
                 onPressed: () => showAppDrawer(context, ref, current: current),
-                icon: const Icon(Icons.grid_view_rounded),
+                icon: const AppMenuGlyph(),
               ),
             ],
           );
         },
       ),
+    );
+  }
+}
+
+/// A solid bell, with an orange dot off its upper right while notices are
+/// posted.
+class _Bell extends StatelessWidget {
+  const _Bell({required this.hasNotices});
+
+  final bool hasNotices;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        const Icon(Icons.notifications_rounded),
+        if (hasNotices)
+          const Positioned(
+            key: Key('top-bar-bell-dot'),
+            top: -3,
+            right: -4,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.orange,
+                shape: BoxShape.circle,
+              ),
+              child: SizedBox.square(dimension: 7),
+            ),
+          ),
+      ],
     );
   }
 }

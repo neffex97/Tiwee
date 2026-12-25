@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tiwee/core/app_notices.dart';
 import 'package:tiwee/presentation/shell/app_menu.dart';
+import 'package:tiwee/presentation/widgets/app_logo.dart';
+import 'package:tiwee/presentation/widgets/app_menu_glyph.dart';
 import 'package:tiwee/presentation/widgets/app_top_bar.dart';
 
 import 'helpers.dart';
@@ -75,14 +77,14 @@ void main() {
     ) async {
       await _pumpBar(tester);
 
-      expect(find.byIcon(Icons.videocam_rounded), findsOneWidget);
+      expect(find.byType(AppLogo), findsOneWidget);
       expect(find.text('Tiwee'), findsOneWidget);
       expect(find.text('Live TV'), findsOneWidget);
       expect(find.byType(VerticalDivider), findsOneWidget);
       expect(find.byKey(const Key('extra-action')), findsOneWidget);
       expect(find.byKey(_bell), findsOneWidget);
       expect(find.byKey(_menu), findsOneWidget);
-      expect(find.byIcon(Icons.grid_view_rounded), findsOneWidget);
+      expect(find.byType(AppMenuGlyph), findsOneWidget);
       expect(find.byTooltip('Notifications'), findsOneWidget);
       expect(find.byTooltip('Menu'), findsOneWidget);
       expect(tester.getSize(find.byType(AppTopBar)).height, kAppTopBarHeight);
@@ -92,13 +94,13 @@ void main() {
       tester,
     ) async {
       await _pumpBar(tester, size: const Size(599, 800));
-      expect(find.byIcon(Icons.videocam_rounded), findsOneWidget);
+      expect(find.byType(AppLogo), findsOneWidget);
       expect(find.text('Tiwee'), findsNothing);
       expect(find.byType(VerticalDivider), findsOneWidget);
       expect(find.text('Live TV'), findsOneWidget);
 
       await _pumpBar(tester, size: const Size(600, 800));
-      expect(find.byIcon(Icons.videocam_rounded), findsOneWidget);
+      expect(find.byType(AppLogo), findsOneWidget);
       expect(find.text('Tiwee'), findsOneWidget);
     });
 

@@ -46,19 +46,12 @@ class _ClockLabelState extends State<ClockLabel> {
         children: [
           Text(
             DateFormat.jm().format(_now),
-            style: const TextStyle(
-              fontWeight: FontWeight.w100,
-              color: Colors.white70,
-              fontSize: 15,
-            ),
+            style: const TextStyle(color: Colors.white, fontSize: 14),
           ),
+          const SizedBox(height: 2),
           Text(
-            DateFormat.yMMMd().format(_now),
-            style: const TextStyle(
-              fontWeight: FontWeight.w100,
-              color: Colors.grey,
-              fontSize: 15,
-            ),
+            DateFormat('MMM dd, yyyy').format(_now),
+            style: const TextStyle(color: Colors.white54, fontSize: 13),
           ),
         ],
       ),
