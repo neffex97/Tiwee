@@ -42,23 +42,32 @@ const double _compactLogoSize = 40;
 /// Below 600 wide (compact windows) the app name is left out and only the
 /// logo stands before the title. Page actions should be [AppTopBarAction]s,
 /// which turn into icon buttons there.
+///
+/// Without [showBell] the page's own actions stand in the bell's place.
 class AppTopBar extends ConsumerWidget {
   const AppTopBar({
     required this.title,
     this.current,
     this.actions = const [],
+    this.showBell = true,
     super.key,
   });
 
   final Widget title;
   final AppMenuItem? current;
   final List<Widget> actions;
+  final bool showBell;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return SizedBox(
       height: kAppTopBarHeight,
-      child: _TopBarContent(title: title, current: current, actions: actions),
+      child: _TopBarContent(
+        title: title,
+        current: current,
+        actions: actions,
+        showBell: showBell,
+      ),
     );
   }
 }
@@ -106,11 +115,13 @@ class _TopBarContent extends ConsumerWidget {
     required this.title,
     required this.current,
     required this.actions,
+    this.showBell = true,
   });
 
   final Widget title;
   final AppMenuItem? current;
   final List<Widget> actions;
+  final bool showBell;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -181,13 +192,14 @@ class _TopBarContent extends ConsumerWidget {
                 ),
               ),
               ...actions,
-              IconButton(
-                key: const Key('top-bar-bell'),
-                tooltip: 'Notifications',
-                color: Colors.white,
-                onPressed: () => showNoticesPanel(context, ref),
-                icon: _Bell(hasNotices: hasNotices),
-              ),
+              if (showBell)
+                IconButton(
+                  key: const Key('top-bar-bell'),
+                  tooltip: 'Notifications',
+                  color: Colors.white,
+                  onPressed: () => showNoticesPanel(context, ref),
+                  icon: _Bell(hasNotices: hasNotices),
+                ),
               if (!compact) const SizedBox(width: _buttonGap),
               IconButton(
                 key: const Key('top-bar-menu'),

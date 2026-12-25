@@ -57,6 +57,7 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   better_player: ^1.27.0
   wakelock_plus: ^1.8.2
+  circle_flags: ^5.0.1
 
 dev_dependencies:
   flutter_test:

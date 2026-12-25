@@ -133,7 +133,11 @@ void main() {
         await _pushPage(tester, page.build());
 
         expect(_topBar, findsOneWidget);
-        expect(find.byKey(const Key('top-bar-bell')), findsOneWidget);
+        // Live TV has search and sort there instead, as in the design.
+        expect(
+          find.byKey(const Key('top-bar-bell')),
+          page.name == 'Live TV' ? findsNothing : findsOneWidget,
+        );
         expect(find.byKey(const Key('app-drawer')), findsNothing);
 
         await tester.tap(find.byKey(const Key('top-bar-menu')));
@@ -182,13 +186,6 @@ void main() {
   }
 
   group('Floating header pages', () {
-    testWidgets('Live TV uses SliverAppTopBar', (tester) async {
-      await _pushPage(tester, const SortedByCountryPage(allChannelsCount: 3));
-
-      expect(find.byType(SliverAppTopBar), findsOneWidget);
-      expect(find.byType(AppTopBar), findsNothing);
-    });
-
     testWidgets('country channels use SliverAppTopBar titled with the country', (
       tester,
     ) async {

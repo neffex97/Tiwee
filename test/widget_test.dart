@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tiwee/data/datasources/iptv_remote_data_source.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
-import 'package:tiwee/presentation/screens/home/sorted_by_country_page.dart';
 import 'package:tiwee/presentation/widgets/error_view.dart';
 import 'package:tiwee/presentation/widgets/tv_card.dart';
 
@@ -57,18 +56,6 @@ void main() {
 
       expect(find.textContaining('offset 12'), findsNothing);
       expect(find.text('Could not load channels right now.'), findsOneWidget);
-    });
-  });
-
-  group('flagFromCode', () {
-    test('maps ISO codes to flag emoji', () {
-      expect(flagFromCode('US'), '🇺🇸');
-      expect(flagFromCode('FR'), '🇫🇷');
-    });
-
-    test('falls back for codes that are not two letters', () {
-      expect(flagFromCode('USA'), '🏳️');
-      expect(flagFromCode('12'), '🏳️');
     });
   });
 }

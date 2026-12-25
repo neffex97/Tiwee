@@ -66,9 +66,9 @@ enum _Page {
   category('Entertainment'),
   countryChannels('United States'),
   playlistChannels('My IPTV list'),
-  // The Live TV title is a red "Live" pill and the word "Tv": the word is
+  // The Live TV title is a red "Live" pill and the word "TV": the word is
   // what gets squeezed.
-  liveTv('Tv');
+  liveTv('TV');
 
   const _Page(this.title);
 

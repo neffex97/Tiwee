@@ -1,61 +1,56 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:tiwee/presentation/widgets/focusable_tile.dart';
+import 'package:tiwee/presentation/widgets/live_tv/live_tv_glyphs.dart';
 
-/// Bottom bar shortcut on the live TV screen.
+/// The Fav and All pills in the bottom corners of the Live TV screen.
 ///
-/// Sized by its parent rather than a hard-coded 150pt: at five-digit counts, or
-/// with a larger system font scale, the fixed width overflowed its own row.
+/// As wide as its content; where there is less room, the content shrinks.
 class FavAllCard extends StatelessWidget {
   const FavAllCard({
     required this.text,
     required this.count,
-    required this.icon,
+    required this.glyph,
     super.key,
     this.onTap,
   });
 
   final String text;
   final int count;
-  final IconData icon;
+  final LiveTvGlyph glyph;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return FocusableTile(
-      borderRadius: 17,
+      borderRadius: 15,
       semanticLabel: text,
       onTap: onTap,
       child: Container(
-        height: 50,
+        height: 48,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(17),
+          borderRadius: BorderRadius.circular(15),
           color: Colors.black.withValues(alpha: 0.5),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Icon(icon, color: Colors.white),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Text(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              LiveTvIcon(glyph),
+              const SizedBox(width: 10),
+              Text(
                 text,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 18),
+                style: const TextStyle(color: Colors.white, fontSize: 17),
               ),
-            ),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Text(
+              const SizedBox(width: 28),
+              Text(
                 NumberFormat.decimalPattern().format(count),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white70),
+                style: const TextStyle(color: Colors.white70, fontSize: 15),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
