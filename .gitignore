@@ -54,3 +54,7 @@ app.*.map.json
 
 # FVM Version Cache
 .fvm/
+
+# Local planning notes
+docs/**/plans/
+docs/**/specs/
