@@ -8,6 +8,7 @@ import 'package:tiwee/data/datasources/iptv_remote_data_source.dart';
 import 'package:tiwee/data/datasources/playlist_credential_store.dart';
 import 'package:tiwee/data/datasources/playlist_remote_data_source.dart';
 import 'package:tiwee/data/datasources/preferences_store.dart';
+import 'package:tiwee/data/datasources/speed_tester.dart';
 import 'package:tiwee/data/datasources/update_checker.dart';
 import 'package:tiwee/data/playlist_channel_mapper.dart';
 import 'package:tiwee/data/repositories/channel_repository_impl.dart';
@@ -43,6 +44,11 @@ final preferencesStoreProvider = Provider<PreferencesStore>((ref) {
 /// Provides the GitHub release lookup behind "Check for update"
 final updateCheckerProvider = Provider<UpdateChecker>((ref) {
   return UpdateChecker();
+});
+
+/// Provides the download speed measurement behind Settings > Speed test
+final speedTesterProvider = Provider<SpeedTester>((ref) {
+  return SpeedTester();
 });
 
 /// The running app's version name, e.g. `1.0.0`.

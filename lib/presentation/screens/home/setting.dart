@@ -11,6 +11,7 @@ import 'package:tiwee/core/utils/show_snackbar.dart';
 import 'package:tiwee/core/utils/sleep_timer.dart';
 import 'package:tiwee/gen/assets.gen.dart';
 import 'package:tiwee/presentation/screens/home/parental_control_page.dart';
+import 'package:tiwee/presentation/screens/home/speed_test_page.dart';
 import 'package:tiwee/presentation/shell/app_menu.dart';
 import 'package:tiwee/presentation/widgets/app_top_bar.dart';
 import 'package:tiwee/presentation/widgets/setting/setting_card.dart';
@@ -27,7 +28,7 @@ const ColorFilter _greenSvgFilter = ColorFilter.mode(
   BlendMode.srcIn,
 );
 
-/// Height of the short, wide update tile.
+/// Height of the short, wide tiles (speed test and update).
 const double _kShortTileExtent = 68;
 
 /// [Setting] under the shared top bar, pushed over Home.
@@ -159,9 +160,15 @@ class Setting extends ConsumerWidget {
                         ),
                         const SizedBox(height: 8),
                         const SizedBox(
-                          width: double.infinity,
                           height: _kShortTileExtent,
-                          child: _UpdateTile(),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: 8,
+                            children: [
+                              Expanded(child: _SpeedTestTile()),
+                              Expanded(child: _UpdateTile()),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -250,6 +257,43 @@ class _SleepTimerTile extends ConsumerWidget {
               style: TextStyle(color: Colors.white38, fontSize: 12),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Opens the speed test.
+class _SpeedTestTile extends StatelessWidget {
+  const _SpeedTestTile();
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingCard(
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute<void>(builder: (context) => const SpeedTestPage()),
+      ),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Speed test',
+                  style: TextStyle(color: Colors.white70, fontSize: 14),
+                ),
+              ),
+            ),
+            Icon(
+              LineIcons.alternateTachometer,
+              color: Colors.white70,
+              size: 26,
+            ),
+          ],
+        ),
       ),
     );
   }

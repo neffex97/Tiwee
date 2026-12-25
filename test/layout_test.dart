@@ -867,7 +867,7 @@ void main() {
         await _pumpAt(tester, const Size(1920, 1080), const Setting());
         final scrollRect = tester.getRect(find.byType(SingleChildScrollView));
         expect(scrollRect.width, lessThanOrEqualTo(720));
-        expect(find.byType(SettingCard), findsNWidgets(6));
+        expect(find.byType(SettingCard), findsNWidgets(7));
         expect(find.text('Check for update'), findsOneWidget);
       },
     );
