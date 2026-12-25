@@ -806,6 +806,25 @@ void main() {
     },
   );
 
+  testWidgets('the saved quality cap holds on an HLS stream with several '
+      'qualities', (tester) async {
+    final fake = registerFakePlayer();
+    final url = await serveHlsMaster(tester);
+    await _pushPlayer(
+      tester,
+      title: 'HLS',
+      streams: [StreamEntity(url: url, title: 'x')],
+      prefsValues: const {'player_max_height': 720},
+    );
+    await waitForHlsPlaylist(tester);
+
+    fake.emitInitialized(1);
+    await _flushPlayerEngine(tester);
+
+    expect(fake.trackHeightByTexture[1], 720);
+    await closeHlsPlayer(tester);
+  });
+
   testWidgets(
     'quality control tests: preference caps initial source, failover order, quality sheet selection, and source quality subtitles',
     (tester) async {

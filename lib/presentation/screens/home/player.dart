@@ -174,11 +174,12 @@ class _PlayerState extends ConsumerState<Player> {
       setState(() {
         _buffering = true;
       });
+    } else if (type == PlayerEventType.metadataReady) {
+      // Not on initialized: the library resets the track when setup completes,
+      // which dropped the quality cap.
+      setState(_syncTracks);
     } else if (type == PlayerEventType.bufferingEnd ||
         type == PlayerEventType.initialized) {
-      if (type == PlayerEventType.initialized) {
-        _syncTracks();
-      }
       setState(() {
         _buffering = false;
       });
