@@ -13,6 +13,9 @@ import 'package:tiwee/gen/assets.gen.dart';
 import 'package:tiwee/presentation/screens/home/player_controls.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+/// How long a source has to play before it earns another restart.
+const Duration _steadyAfter = Duration(seconds: 30);
+
 /// Full screen player for a channel.
 ///
 /// Public IPTV sources go offline constantly, so the player receives every
@@ -45,6 +48,10 @@ class _PlayerState extends ConsumerState<Player> {
   bool _buffering = true;
   bool _muted = false;
   int _sourceIndex = 0;
+
+  /// The current source has had its one restart.
+  bool _restarted = false;
+  Timer? _steady;
   bool _pickerOpen = false;
 
   final FocusNode _keyFocus = FocusNode(debugLabel: 'player keys');
@@ -170,6 +177,9 @@ class _PlayerState extends ConsumerState<Player> {
     final type = event.betterPlayerEventType;
     if (type == PlayerEventType.exception) {
       _handleAttemptFailure(attempt);
+    } else if (type == PlayerEventType.finished) {
+      // A live stream that ends would leave its last picture on screen.
+      _handleStreamEnd(attempt);
     } else if (type == PlayerEventType.play) {
       setState(() {
         _playing = true;
@@ -190,6 +200,10 @@ class _PlayerState extends ConsumerState<Player> {
       setState(_syncTracks);
     } else if (type == PlayerEventType.bufferingEnd ||
         type == PlayerEventType.initialized) {
+      if (type == PlayerEventType.initialized) {
+        _steady?.cancel();
+        _steady = Timer(_steadyAfter, () => _restarted = false);
+      }
       setState(() {
         _buffering = false;
       });
@@ -198,6 +212,7 @@ class _PlayerState extends ConsumerState<Player> {
 
   void _replaceController(int nextIndex) {
     _attempt++;
+    _steady?.cancel();
     final oldController = _controller;
     final oldListener = _controllerListener;
     unawaited(
@@ -220,12 +235,26 @@ class _PlayerState extends ConsumerState<Player> {
     }
   }
 
+  /// The server closed the connection. The source is likely to play again, so
+  /// it gets one restart before the next one is tried.
+  void _handleStreamEnd(int endedAttempt) {
+    if (_exhausted) return;
+    if (_restarted) {
+      _handleAttemptFailure(endedAttempt);
+      return;
+    }
+    _restarted = true;
+    debugPrint('Tiwee: stream ended, opening it again for ${widget.title}');
+    _replaceController(_sourceIndex);
+  }
+
   void _handleAttemptFailure(int failedAttempt) {
     if (!mounted || failedAttempt != _attempt) return;
 
     final nextPos = _pos + 1;
     if (nextPos >= _order.length) {
       _hideTimer?.cancel();
+      _steady?.cancel();
       if (_inInitState) {
         _exhausted = true;
         _controlsVisible = true;
@@ -239,6 +268,7 @@ class _PlayerState extends ConsumerState<Player> {
     }
 
     _pos = nextPos;
+    _restarted = false;
     final nextIndex = _order[nextPos];
     debugPrint(
       'Tiwee: source failed, trying ${nextPos + 1}/'
@@ -297,6 +327,7 @@ class _PlayerState extends ConsumerState<Player> {
     if (index < 0 || index >= widget.streams.length) return;
     if (index == _sourceIndex && !_exhausted) return;
     _exhausted = false;
+    _restarted = false;
     _order = sourceOrder(widget.streams.length, index);
     _pos = 0;
     _replaceController(index);
@@ -323,6 +354,7 @@ class _PlayerState extends ConsumerState<Player> {
   @override
   void dispose() {
     _hideTimer?.cancel();
+    _steady?.cancel();
     _keyFocus.dispose();
     _playFocus.dispose();
     _controller

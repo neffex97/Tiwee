@@ -819,6 +819,74 @@ void main() {
     expect(wakelock, [true, false]);
   });
 
+  testWidgets('a live stream that ends is opened again', (tester) async {
+    final fake = registerFakePlayer();
+    await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
+    fake.emitInitialized(1);
+    await _flushPlayerEngine(tester);
+
+    fake.emitCompleted(1);
+    await _flushPlayerEngine(tester);
+
+    expect(fake.dataSources.map((source) => source.uri), [
+      _twoStreams[0].url,
+      _twoStreams[0].url,
+    ]);
+    expect(fake.disposeCountsByTexture, {1: 1});
+  });
+
+  testWidgets('a stream that ends again at once gives way to the next source', (
+    tester,
+  ) async {
+    final fake = registerFakePlayer();
+    await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
+    for (var player = 1; player <= 2; player++) {
+      fake.emitInitialized(player);
+      await _flushPlayerEngine(tester);
+      fake.emitCompleted(player);
+      await _flushPlayerEngine(tester);
+    }
+
+    expect(fake.dataSources, hasLength(3));
+    expect(fake.dataSources.last.uri, _twoStreams[1].url);
+  });
+
+  testWidgets('a stream that played for a while may be opened again each time '
+      'it ends', (tester) async {
+    final fake = registerFakePlayer();
+    await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
+    for (var player = 1; player <= 3; player++) {
+      fake.emitInitialized(player);
+      await _flushPlayerEngine(tester);
+      await tester.pump(const Duration(seconds: 31));
+      fake.emitCompleted(player);
+      await _flushPlayerEngine(tester);
+    }
+
+    expect(fake.dataSources, hasLength(4));
+    expect(fake.dataSources.last.uri, _twoStreams[0].url);
+  });
+
+  testWidgets('a stream that fails and then ends stays offline', (
+    tester,
+  ) async {
+    final fake = registerFakePlayer();
+    await _pushPlayer(tester, title: 'News HD', streams: [_twoStreams[0]]);
+    fake.emitInitialized(1);
+    await _flushPlayerEngine(tester);
+
+    fake
+      ..emitError(1, PlatformException(code: 'ERR', message: 'offline'))
+      ..emitCompleted(1);
+    await _flushPlayerEngine(tester);
+
+    expect(
+      find.text('The only source for this channel is offline.'),
+      findsOneWidget,
+    );
+    expect(fake.createCount, 1);
+  });
+
   testWidgets('gives a plain live stream a length', (tester) async {
     final fake = registerFakePlayer();
     await _pushPlayer(
