@@ -15,7 +15,13 @@ Watch thousands of public channels from around the world, or add your own playli
 
 [Other versions](#download) · [Features](#features) · [What's next](#whats-next) · [Support Tiwee](#support-tiwee)
 
-<img src="docs/images/live-tv.jpg" width="800" alt="Live TV in Tiwee: browsing channels by country">
+<img src="docs/images/home.jpg" width="800" alt="Tiwee's Home screen: Live TV, Movies, Series and more, with shortcuts on the right">
+
+<img src="docs/images/live-tv.jpg" width="264" alt="Live TV: browsing channels by country">
+<img src="docs/images/multi-screen.jpg" width="264" alt="Multi-Screen: two channels playing side by side">
+<img src="docs/images/player.jpg" width="264" alt="The player with its controls">
+
+<sub>Films shown: <a href="https://peach.blender.org">Big Buck Bunny</a> and <a href="https://mango.blender.org">Tears of Steel</a>, © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</sub>
 
 </div>
 
@@ -42,7 +48,7 @@ Tiwee needs Android 7.0 or newer. There is no ready-made iPhone or iPad app yet,
 - 📺 **Your own playlists:** add an M3U/M3U8 link or an Xtream Codes login.
 - 🪟 **Multi-Screen:** watch two channels at once and choose which one you hear.
 - 🎚️ **Quality control:** choose the quality you prefer, or switch to another source when a channel has several.
-- ⭐ **Saved channels:** keep your favourites one tap away.
+- ⭐ **Saved and Recent:** your favourites and the last 20 channels you watched, one tap from Home.
 - 🔒 **Parental control:** channels marked as adult are hidden by default, and a PIN can keep it that way. For your own playlists, turn on **Contains adult content** when you add them.
 - 🌙 **Sleep timer** and a built-in **speed test**.
 - 🎮 **Made for the remote too:** every screen can be used with a TV remote or a keyboard.
@@ -75,28 +81,40 @@ Tiwee is free, and built in spare time. If you enjoy it, a donation helps make t
 TCBxg8LqP5ZRDNEpLFCQYN1uEAPWqUJYyP
 ```
 
+**BNB, USDT or USDC** on BNB Smart Chain (BEP-20)
+
+```text
+0x30CeFc588EC6531FaFD28d1b7f3e5f0b8F16A79b
+```
+
 **Bitcoin (BTC)** on Bitcoin
 
 ```text
 bc1q6aguhud4fk89l7h0y05hg5hg76wwtu0vp3tzlh
 ```
 
-**Ethereum (ETH)** on Ethereum
+**Ethereum (ETH), USDT or USDC** on Ethereum (ERC-20)
 
 ```text
 0x30CeFc588EC6531FaFD28d1b7f3e5f0b8F16A79b
 ```
 
-**BNB** on BNB Smart Chain (BEP-20)
-
-```text
-0x30CeFc588EC6531FaFD28d1b7f3e5f0b8F16A79b
-```
-
-**Solana (SOL)** on Solana
+**Solana (SOL) or USDC** on Solana
 
 ```text
 5iUGWDHWspUBhKg6GgvBWnfz5BQre3xVg264bv7sGNpv
+```
+
+**Litecoin (LTC)** on Litecoin
+
+```text
+ltc1q04vy5gjqypsrvwt98yv09dnxgfjm0upsmpq223
+```
+
+**Dogecoin (DOGE)** on Dogecoin
+
+```text
+DUEhnLgHcYyv243ZSdEpRC3bBfg5YKfAu2
 ```
 
 **Gram (GRAM, formerly Toncoin)** on TON
