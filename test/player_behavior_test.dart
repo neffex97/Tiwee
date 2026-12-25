@@ -806,6 +806,35 @@ void main() {
     },
   );
 
+  testWidgets('the sleep timer closes the player also with a sheet open', (
+    tester,
+  ) async {
+    final fake = registerFakePlayer();
+    await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
+    fake.emitInitialized(1);
+    await _flushPlayerEngine(tester);
+    unawaited(
+      showModalBottomSheet<void>(
+        context: tester.element(find.byType(Player)),
+        builder: (_) => const Text('A sheet'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('A sheet'), findsOneWidget);
+
+    ProviderScope.containerOf(
+      tester.element(find.byType(Player)),
+    ).read(sleepTimerExpiredProvider.notifier).bump();
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    expect(find.text('A sheet'), findsNothing);
+    expect(find.byType(Player), findsNothing);
+    expect(find.text('Open'), findsOneWidget);
+  });
+
   testWidgets('keeps the screen on until the player is closed', (tester) async {
     registerFakePlayer();
     final wakelock = recordWakelock(tester);

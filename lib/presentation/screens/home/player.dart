@@ -378,7 +378,13 @@ class _PlayerState extends ConsumerState<Player> {
       if (!_exhausted && _controller.isEngineReady) {
         unawaited(_controller.pause());
       }
-      Navigator.of(context).maybePop();
+      // Down to the player first: an open sheet would take the pop instead.
+      final route = ModalRoute.of(context);
+      if (route != null && route.isActive) {
+        Navigator.of(context)
+          ..popUntil((other) => other == route)
+          ..maybePop();
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Sleep timer ended playback')),
       );
