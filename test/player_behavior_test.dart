@@ -887,6 +887,23 @@ void main() {
     expect(fake.createCount, 1);
   });
 
+  testWidgets('a muted channel stays muted on the next source', (tester) async {
+    final fake = registerFakePlayer();
+    await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
+    fake.emitInitialized(1);
+    await _flushPlayerEngine(tester);
+    await tester.tap(find.byKey(const Key('player-mute')));
+    await tester.pump();
+
+    fake.emitError(1, PlatformException(code: 'ERR', message: 'offline'));
+    await _flushPlayerEngine(tester);
+    fake.emitInitialized(2);
+    await _flushPlayerEngine(tester);
+
+    expect(fake.volumes[2], 0);
+    expect(find.byTooltip('Unmute'), findsOneWidget);
+  });
+
   testWidgets('the main button retries a channel whose sources all failed', (
     tester,
   ) async {
@@ -927,6 +944,17 @@ void main() {
       ],
     );
     expect(fake.dataSources.last.overriddenDuration, isNotNull);
+  });
+
+  testWidgets('takes the audio for itself, also after Multi-Screen mixed it', (
+    tester,
+  ) async {
+    final fake = registerFakePlayer();
+    await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
+    fake.emitInitialized(1);
+    await _flushPlayerEngine(tester);
+
+    expect(fake.mixing[1], isFalse);
   });
 
   testWidgets('the saved quality cap holds on an HLS stream with several '

@@ -201,6 +201,10 @@ class _PlayerState extends ConsumerState<Player> {
     } else if (type == PlayerEventType.bufferingEnd ||
         type == PlayerEventType.initialized) {
       if (type == PlayerEventType.initialized) {
+        // On iOS mixing is a setting of the whole app, and Multi-Screen leaves
+        // it on: other apps would be heard under the channel.
+        _controller.setMixWithOthers(false);
+        if (_muted) unawaited(_controller.setVolume(0));
         _steady?.cancel();
         _steady = Timer(_steadyAfter, () => _restarted = false);
       }
@@ -225,7 +229,6 @@ class _PlayerState extends ConsumerState<Player> {
 
     _playing = true;
     _buffering = true;
-    _muted = false;
     _tracks = const [];
     _trackHeights = const [];
 
