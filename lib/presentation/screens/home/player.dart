@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tiwee/core/providers.dart';
+import 'package:tiwee/core/utils/endless_stream.dart';
 import 'package:tiwee/core/utils/sleep_timer.dart';
 import 'package:tiwee/core/utils/stream_quality.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
@@ -149,6 +150,7 @@ class _PlayerState extends ConsumerState<Player> {
       // Marking the source as live keeps the player from trying to buffer a
       // duration or restore a playback position.
       liveStream: true,
+      overriddenDuration: endlessStreamDuration(stream.url),
       // Some providers only serve the stream with the user agent or referrer
       // recorded in the API; without them playback fails with a 403.
       headers: headers.isEmpty ? null : headers,

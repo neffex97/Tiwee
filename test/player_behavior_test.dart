@@ -806,6 +806,18 @@ void main() {
     },
   );
 
+  testWidgets('gives a plain live stream a length', (tester) async {
+    final fake = registerFakePlayer();
+    await _pushPlayer(
+      tester,
+      title: 'News HD',
+      streams: const [
+        StreamEntity(url: 'https://a.example/1.ts', title: 'A'),
+      ],
+    );
+    expect(fake.dataSources.last.overriddenDuration, isNotNull);
+  });
+
   testWidgets('the saved quality cap holds on an HLS stream with several '
       'qualities', (tester) async {
     final fake = registerFakePlayer();
