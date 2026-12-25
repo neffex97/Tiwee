@@ -18,6 +18,7 @@ import 'package:tiwee/presentation/screens/home/menu.dart';
 import 'package:tiwee/presentation/screens/home/playlists_page.dart';
 import 'package:tiwee/presentation/screens/home/saved_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/setting.dart';
+import 'package:tiwee/presentation/screens/multi_screen/multi_screen_page.dart';
 import 'package:tiwee/presentation/shell/app_menu.dart';
 import 'package:tiwee/presentation/shell/window_class.dart';
 import 'package:tiwee/presentation/widgets/app_top_bar.dart';
@@ -37,13 +38,7 @@ const Size _tv = Size(1280, 720);
 
 const String _exitHint = 'Press back again to exit Tiwee.';
 
-const List<String> _shortcutNames = [
-  'all',
-  'saved',
-  'playlists',
-  'add',
-  'settings',
-];
+const List<String> _shortcutNames = ['multi', 'all', 'settings'];
 
 const Key _menuButton = Key('top-bar-menu');
 const Key _bell = Key('top-bar-bell');
@@ -51,7 +46,7 @@ const Key _drawer = Key('app-drawer');
 
 Finder _shortcut(String name) => find.byKey(Key('home-shortcut-$name'));
 
-/// The top-bar title of each page opened from a shortcut.
+/// The top-bar title of each page opened from Home.
 const Map<String, String> _pageTitles = {
   'saved': 'Saved shows',
   'playlists': 'My playlists',
@@ -342,6 +337,19 @@ void main() {
       },
     );
 
+    for (final size in const [_landscape, _tv]) {
+      testWidgets('at $size the shortcut column starts level with the cards', (
+        tester,
+      ) async {
+        await _pumpHome(tester, size: size);
+
+        expect(
+          tester.getRect(_shortcut(_shortcutNames.first)).top,
+          closeTo(tester.getRect(find.byType(BigCardChannels).first).top, 0.5),
+        );
+      });
+    }
+
     testWidgets('a card keeps its count directly under its title', (
       tester,
     ) async {
@@ -367,13 +375,13 @@ void main() {
           playlistRepository: FakePlaylistRepository(),
         );
         final all = tester.getRect(_shortcut('all'));
-        final saved = tester.getRect(_shortcut('saved'));
+        final settings = tester.getRect(_shortcut('settings'));
         if (axis == Axis.vertical) {
-          expect(saved.top, greaterThan(all.top));
-          expect(saved.left, closeTo(all.left, 0.5));
+          expect(settings.top, greaterThan(all.top));
+          expect(settings.left, closeTo(all.left, 0.5));
         } else {
-          expect(saved.left, greaterThan(all.left));
-          expect(saved.top, closeTo(all.top, 0.5));
+          expect(settings.left, greaterThan(all.left));
+          expect(settings.top, closeTo(all.top, 0.5));
         }
       }
     });
@@ -487,7 +495,7 @@ void main() {
         }
 
         // A page pushed over Home and keyboard focus inside it survive too.
-        await tapHomeShortcut(tester, 'playlists');
+        await openFromHome(tester, 'playlists');
         await tester.pumpAndSettle();
 
         final addButton = find.widgetWithText(FilledButton, 'Add playlist');
@@ -523,6 +531,7 @@ void main() {
 
   group('Home shortcuts', () {
     final pages = <String, Finder>{
+      'multi': find.byType(MultiScreenPage),
       'all': find.byType(AllChannelsPage),
       'saved': find.byType(SavedChannelsPage),
       'playlists': find.byType(PlaylistsPage),
@@ -537,9 +546,7 @@ void main() {
             expect(observer.stack, hasLength(1));
             final home = observer.stack.single;
 
-            await tester.ensureVisible(_shortcut(entry.key));
-            await tester.pumpAndSettle();
-            await tester.tap(_shortcut(entry.key));
+            await openFromHome(tester, entry.key);
             await tester.pumpAndSettle();
 
             expect(entry.value, findsOneWidget);
@@ -561,9 +568,7 @@ void main() {
 
     testWidgets('Add playlist opens the add dialog over Home', (tester) async {
       final observer = await _pumpHome(tester);
-      await tester.ensureVisible(_shortcut('add'));
-      await tester.pumpAndSettle();
-      await tester.tap(_shortcut('add'));
+      await openFromHome(tester, 'add');
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('add-playlist-url-field')), findsOneWidget);
@@ -576,23 +581,10 @@ void main() {
       expect(find.byType(Menu), findsOneWidget);
     });
 
-    testWidgets('Saved and Playlists show counts, nothing at zero', (
+
+    testWidgets('the drawer counts saved channels and visible playlists', (
       tester,
     ) async {
-      Finder badge(String name) => find.descendant(
-            of: _shortcut(name),
-            matching: find.byType(Badge),
-          );
-
-      await _pumpHome(tester, size: _tv);
-      for (final name in _shortcutNames) {
-        expect(badge(name), findsNothing, reason: name);
-      }
-      expect(
-        find.descendant(of: _shortcut('saved'), matching: find.text('0')),
-        findsNothing,
-      );
-
       await _pumpHome(
         tester,
         size: _tv,
@@ -607,41 +599,19 @@ void main() {
           ],
         ),
       );
-      expect(
-        find.descendant(of: badge('saved'), matching: find.text('1')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: badge('playlists'), matching: find.text('2')),
-        findsOneWidget,
-      );
-      for (final name in const ['all', 'add', 'settings']) {
-        expect(badge(name), findsNothing, reason: name);
+      await tester.tap(find.byKey(_menuButton));
+      await tester.pumpAndSettle();
+
+      for (final entry in const {'saved': '1', 'playlists': '2'}.entries) {
+        expect(
+          find.descendant(
+            of: find.byKey(Key('menu-item-${entry.key}')),
+            matching: find.text(entry.value),
+          ),
+          findsOneWidget,
+          reason: entry.key,
+        );
       }
-    });
-
-    testWidgets('a new playlist updates the Playlists count', (tester) async {
-      final repo = FakePlaylistRepository(initialPlaylists: [_playlist('a')]);
-      await _pumpHome(tester, size: _tv, playlists: repo);
-      expect(
-        find.descendant(of: _shortcut('playlists'), matching: find.text('1')),
-        findsOneWidget,
-      );
-
-      await tester.tap(_shortcut('add'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('add-playlist-url-field')),
-        'https://example.com/second.m3u',
-      );
-      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
-      await tester.pumpAndSettle();
-
-      expect(repo.addCalls, hasLength(1));
-      expect(
-        find.descendant(of: _shortcut('playlists'), matching: find.text('2')),
-        findsOneWidget,
-      );
     });
   });
 
@@ -681,7 +651,7 @@ void main() {
       await _pumpHome(tester);
       platformCalls.clear();
 
-      await tester.tap(_shortcut('saved'));
+      await openFromHome(tester, 'saved');
       await tester.pumpAndSettle();
       expect(find.byType(SavedChannelsPage), findsOneWidget);
 
@@ -760,7 +730,7 @@ void main() {
         await tester.pump();
         expect(find.text(_exitHint), findsOneWidget);
 
-        await tester.tap(_shortcut('saved'));
+        await openFromHome(tester, 'saved');
         await tester.pumpAndSettle();
         expect(find.text(_exitHint), findsNothing);
 
@@ -825,7 +795,7 @@ void main() {
         final platformCalls = recordPlatformCalls(tester);
         final observer = await _pumpHome(tester);
         platformCalls.clear();
-        await tapHomeShortcut(tester, 'settings');
+        await openFromHome(tester, 'settings');
         await tester.pumpAndSettle();
 
         await tester.tap(find.byKey(_menuButton));
@@ -918,7 +888,7 @@ void main() {
     ) async {
       final observer = await _pumpHome(tester);
       final home = observer.stack.single;
-      await tester.tap(_shortcut('saved'));
+      await openFromHome(tester, 'saved');
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(_menuButton));
@@ -953,9 +923,7 @@ void main() {
         (tester) async {
           await _pumpHome(tester);
           if (entry.key != null) {
-            await tester.ensureVisible(_shortcut(entry.key!));
-            await tester.pumpAndSettle();
-            await tester.tap(_shortcut(entry.key!));
+            await openFromHome(tester, entry.key!);
             await tester.pumpAndSettle();
           }
 
@@ -991,7 +959,7 @@ void main() {
           'favourite_channel_ids': ['Alpha'],
         }),
       );
-      await tester.tap(_shortcut('saved'));
+      await openFromHome(tester, 'saved');
       await tester.pumpAndSettle();
 
       final bar = find.descendant(
@@ -1017,7 +985,7 @@ void main() {
       tester,
     ) async {
       await _pumpHome(tester);
-      await tester.tap(_shortcut('playlists'));
+      await openFromHome(tester, 'playlists');
       await tester.pumpAndSettle();
 
       final bar = find.descendant(
@@ -1044,9 +1012,7 @@ void main() {
       tester,
     ) async {
       await _pumpHome(tester);
-      await tester.ensureVisible(_shortcut('settings'));
-      await tester.pumpAndSettle();
-      await tester.tap(_shortcut('settings'));
+      await openFromHome(tester, 'settings');
       await tester.pumpAndSettle();
 
       final bar = find.descendant(
@@ -1159,8 +1125,8 @@ void main() {
         for (var i = 0; i < _shortcutNames.length; i++) {
           await _press(tester, LogicalKeyboardKey.arrowLeft);
         }
-        expect(_hasFocus(const Key('home-shortcut-all')), isTrue);
-        final shortcuts = <String>{'all'};
+        expect(_hasFocus(const Key('home-shortcut-multi')), isTrue);
+        final shortcuts = <String>{'multi'};
         for (var i = 1; i < _shortcutNames.length; i++) {
           await _press(tester, LogicalKeyboardKey.arrowRight);
           final name = _shortcutNames.firstWhere(
@@ -1256,9 +1222,7 @@ void main() {
         );
 
         for (final name in const ['saved', 'playlists', 'settings']) {
-          await tester.ensureVisible(_shortcut(name));
-          await tester.pumpAndSettle();
-          await tester.tap(_shortcut(name));
+          await openFromHome(tester, name);
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull, reason: name);
           expect(

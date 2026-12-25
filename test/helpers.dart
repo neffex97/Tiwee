@@ -78,16 +78,27 @@ Future<void> pumpApp(
   await tester.pump(const Duration(milliseconds: 400));
 }
 
-/// Taps the Home hub shortcut `home-shortcut-<name>` (all, saved,
-/// playlists, add or settings), scrolling the shortcut row or column to it
-/// first.
+/// Opens a destination from Home: `all` and `settings` through their hub
+/// shortcut (`home-shortcut-<name>`), `saved`, `playlists` and `add` through
+/// the drawer, scrolling to the entry first.
 ///
-/// Does not pump after the tap, so callers control the frames that follow.
-Future<void> tapHomeShortcut(WidgetTester tester, String name) async {
-  final shortcut = find.byKey(Key('home-shortcut-$name'));
-  await tester.ensureVisible(shortcut);
+/// Does not pump after the last tap, so callers control the frames that follow.
+Future<void> openFromHome(WidgetTester tester, String name) async {
+  final drawerEntry = const {
+    'saved': 'saved',
+    'playlists': 'playlists',
+    'add': 'addPlaylist',
+  }[name];
+  if (drawerEntry != null) {
+    await tester.tap(find.byKey(const Key('top-bar-menu')));
+    await tester.pumpAndSettle();
+  }
+  final target = find.byKey(
+    Key(drawerEntry == null ? 'home-shortcut-$name' : 'menu-item-$drawerEntry'),
+  );
+  await tester.ensureVisible(target);
   await tester.pumpAndSettle();
-  await tester.tap(shortcut);
+  await tester.tap(target);
 }
 
 /// Captures platform-channel calls (such as `SystemNavigator.pop`) for the

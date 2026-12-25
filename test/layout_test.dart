@@ -194,7 +194,7 @@ void main() {
         await pumpHome(tester, now: () => currentTime);
         platformCalls.clear();
 
-        await tapHomeShortcut(tester, 'settings');
+        await openFromHome(tester, 'settings');
         await tester.pumpAndSettle();
         expect(find.byType(Setting), findsOneWidget);
 
@@ -258,7 +258,7 @@ void main() {
         expect(find.text('Press back again to exit Tiwee.'), findsOneWidget);
 
         // Opening another page clears the timer and hides the snackbar.
-        await tapHomeShortcut(tester, 'saved');
+        await openFromHome(tester, 'saved');
         await tester.pumpAndSettle();
         expect(find.text('Press back again to exit Tiwee.'), findsNothing);
 
@@ -297,7 +297,7 @@ void main() {
     testWidgets('pushed route Back pops only that route', (tester) async {
       await pumpHome(tester);
 
-      await tapHomeShortcut(tester, 'settings');
+      await openFromHome(tester, 'settings');
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Parental'));
@@ -695,7 +695,7 @@ void main() {
           channels: channels,
         );
 
-        await tapHomeShortcut(tester, 'saved');
+        await openFromHome(tester, 'saved');
         await tester.pumpAndSettle();
 
         expect(find.byType(ChannelGrid), findsOneWidget);

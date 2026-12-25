@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
 import 'package:tiwee/presentation/screens/home/all_channels_page.dart';
+import 'package:tiwee/presentation/screens/multi_screen/multi_screen_page.dart';
 import 'package:tiwee/presentation/shell/app_menu.dart';
 import 'package:tiwee/presentation/widgets/focusable_tile.dart';
+import 'package:tiwee/presentation/widgets/four_square_glyph.dart';
 
 /// Width of the shortcut column on wide windows, its end padding included.
 ///
@@ -13,48 +14,53 @@ import 'package:tiwee/presentation/widgets/focusable_tile.dart';
 /// where 440 or less would give 2.
 const double kHomeShortcutsColumnWidth = 130;
 
-/// The hub's quick links: All channels, Saved, Playlists, Add playlist and
-/// Settings, keyed `home-shortcut-<all|saved|playlists|add|settings>`.
+/// The column width once the hub is at least [kHomeShortcutsWideFrom] wide:
+/// room for bigger icon squares and one-line labels, while 1280 - 158 - 20 =
+/// 1102 still gives the grid 6 columns there.
+const double kHomeShortcutsWideColumnWidth = 158;
+const double kHomeShortcutsWideFrom = 660;
+
+/// The hub's quick links, as in the design: Multi-Screen, All channels and
+/// Settings, keyed `home-shortcut-<multi|all|settings>`. Saved, Playlists and
+/// Add playlist are in the drawer.
 ///
 /// [Axis.vertical] is the column right of the card grid on wide windows,
 /// [Axis.horizontal] the row of chips above it on phones; both scroll when
-/// they do not fit. Saved and Playlists carry the same counts as the drawer.
+/// they do not fit.
 class HomeShortcuts extends ConsumerWidget {
-  const HomeShortcuts({required this.axis, super.key});
+  const HomeShortcuts({required this.axis, this.wide = true, super.key});
 
   final Axis axis;
 
+  /// Whether the vertical column has [kHomeShortcutsWideColumnWidth] to use.
+  final bool wide;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final savedCount = ref.watch(favouritesProvider.select((s) => s.length));
-    final playlistCount = ref.watch(
-      visiblePlaylistsProvider.select((list) => list.length),
-    );
-
-    // Saved, Playlists, Add playlist and Settings do what their drawer
-    // entries do.
-    _Shortcut fromMenu(String name, AppMenuItem entry, {int count = 0}) =>
-        _Shortcut(
-          name: name,
-          label: entry.label,
-          icon: entry.icon,
-          count: count,
-          onTap: () => openMenuItem(context, ref, entry),
-        );
-
     final shortcuts = [
+      _Shortcut(
+        name: 'multi',
+        label: 'Multi-Screen',
+        glyph: (size) => FourSquareGlyph(size: size),
+        onTap: () => Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(builder: (_) => const MultiScreenPage()),
+        ),
+      ),
       _Shortcut(
         name: 'all',
         label: 'All',
-        icon: Icons.live_tv_rounded,
+        glyph: _iconGlyph(Icons.play_circle_filled_rounded),
         onTap: () => Navigator.of(context).push<void>(
           MaterialPageRoute<void>(builder: (_) => const AllChannelsPage()),
         ),
       ),
-      fromMenu('saved', AppMenuItem.saved, count: savedCount),
-      fromMenu('playlists', AppMenuItem.playlists, count: playlistCount),
-      fromMenu('add', AppMenuItem.addPlaylist),
-      fromMenu('settings', AppMenuItem.settings),
+      _Shortcut(
+        name: 'settings',
+        label: AppMenuItem.settings.label,
+        glyph: _iconGlyph(Icons.settings_rounded),
+        // The same as the drawer's Settings entry.
+        onTap: () => openMenuItem(context, ref, AppMenuItem.settings),
+      ),
     ];
 
     if (axis == Axis.horizontal) {
@@ -73,24 +79,27 @@ class HomeShortcuts extends ConsumerWidget {
     }
 
     final isShort = MediaQuery.sizeOf(context).height < 480;
-    final verticalPadding = isShort ? 8.0 : 20.0;
+    // The first square starts level with the first row of cards: the grid's
+    // padding, its top gap and the card padding (see Menu).
+    final topPadding = isShort ? 18.0 : 50.0;
+    final bottomPadding = isShort ? 8.0 : 20.0;
     return SizedBox(
-      width: kHomeShortcutsColumnWidth,
+      width: wide ? kHomeShortcutsWideColumnWidth : kHomeShortcutsColumnWidth,
       child: SingleChildScrollView(
         // The page's SafeArea leaves the bottom inset to its scrollers, so the
         // last shortcut can scroll clear of the home indicator.
         padding: EdgeInsetsDirectional.fromSTEB(
           0,
-          verticalPadding,
-          10,
-          verticalPadding + MediaQuery.paddingOf(context).bottom,
+          topPadding,
+          wide ? 6 : 10,
+          bottomPadding + MediaQuery.paddingOf(context).bottom,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (var i = 0; i < shortcuts.length; i++) ...[
               if (i > 0) const SizedBox(height: 10),
-              _ShortcutTile(shortcut: shortcuts[i]),
+              _ShortcutTile(shortcut: shortcuts[i], wide: wide),
             ],
           ],
         ),
@@ -99,67 +108,70 @@ class HomeShortcuts extends ConsumerWidget {
   }
 }
 
+Widget Function(double size) _iconGlyph(IconData icon) =>
+    (size) => Icon(icon, size: size, color: Colors.white70);
+
 class _Shortcut {
   const _Shortcut({
     required this.name,
     required this.label,
-    required this.icon,
+    required this.glyph,
     required this.onTap,
-    this.count = 0,
   });
 
   final String name;
   final String label;
-  final IconData icon;
+  final Widget Function(double size) glyph;
   final VoidCallback onTap;
 
-  /// Shown as a badge on the icon when positive.
-  final int count;
-
   Key get key => Key('home-shortcut-$name');
-
-  Widget badgedIcon(double size) {
-    final glyph = Icon(icon, size: size, color: Colors.white70);
-    return count > 0 ? Badge.count(count: count, child: glyph) : glyph;
-  }
 }
 
-/// A square-ish tile of the vertical column: icon over a label.
+/// A row of the vertical column: an icon on a rounded square, then its label.
 class _ShortcutTile extends StatelessWidget {
-  const _ShortcutTile({required this.shortcut});
+  const _ShortcutTile({required this.shortcut, required this.wide});
 
   final _Shortcut shortcut;
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
+    final size = wide ? 48.0 : 40.0;
     return FocusableTile(
       key: shortcut.key,
-      borderRadius: 18,
+      borderRadius: size * 0.36,
       semanticLabel: shortcut.label,
       onTap: shortcut.onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 2),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             DecoratedBox(
               decoration: BoxDecoration(
-                color: context.colors.card,
-                shape: BoxShape.circle,
+                borderRadius: BorderRadius.circular(size * 0.36),
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x24FFFFFF), Color(0x38FFFFFF)],
+                ),
               ),
-              child: SizedBox(
-                width: 40,
-                height: 40,
-                child: Center(child: shortcut.badgedIcon(20)),
+              child: SizedBox.square(
+                dimension: size,
+                child: Center(child: shortcut.glyph(wide ? 24 : 20)),
               ),
             ),
-            const SizedBox(width: 8),
+            SizedBox(width: wide ? 12 : 8),
             Expanded(
               child: Text(
                 shortcut.label,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white70, fontSize: 14),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
           ],
@@ -191,7 +203,7 @@ class _ShortcutChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              shortcut.badgedIcon(20),
+              shortcut.glyph(20),
               const SizedBox(width: 8),
               Text(
                 shortcut.label,

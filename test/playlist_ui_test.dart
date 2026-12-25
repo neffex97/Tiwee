@@ -1572,7 +1572,7 @@ void main() {
     ) async {
       await pumpHome(tester, FakePlaylistRepository());
 
-      await tapHomeShortcut(tester, 'settings');
+      await openFromHome(tester, 'settings');
       await tester.pumpAndSettle();
 
       expect(find.byType(Setting), findsOneWidget);

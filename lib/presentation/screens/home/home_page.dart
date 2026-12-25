@@ -88,21 +88,27 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final menu = Menu(key: _menuKey);
-    final hub = windowClassOf(context) == WindowClass.compact
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const HomeShortcuts(axis: Axis.horizontal),
-              Expanded(child: menu),
-            ],
-          )
-        : Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: menu),
-              const HomeShortcuts(axis: Axis.vertical),
-            ],
-          );
+    final hub = LayoutBuilder(
+      builder: (context, constraints) =>
+          windowClassOf(context) == WindowClass.compact
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const HomeShortcuts(axis: Axis.horizontal),
+                Expanded(child: menu),
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: menu),
+                HomeShortcuts(
+                  axis: Axis.vertical,
+                  wide: constraints.maxWidth >= kHomeShortcutsWideFrom,
+                ),
+              ],
+            ),
+    );
 
     return PopScope<Object?>(
       canPop: false,
