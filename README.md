@@ -15,11 +15,11 @@ Watch thousands of public channels from around the world, or add your own playli
 
 [Other versions](#download) · [Features](#features) · [What's next](#whats-next) · [Support Tiwee](#support-tiwee)
 
-<img src="docs/images/home.jpg" width="800" alt="Tiwee's Home screen: Live TV, Movies, Series and more, with shortcuts on the right">
+<img src="docs/images/home.webp" width="800" alt="Tiwee's Home screen: Live TV, Movies, Series and more, with shortcuts on the right">
 
-<img src="docs/images/live-tv.jpg" width="264" alt="Live TV: browsing channels by country">
-<img src="docs/images/multi-screen.jpg" width="264" alt="Multi-Screen: two channels playing side by side">
-<img src="docs/images/player.jpg" width="264" alt="The player with its controls">
+<img src="docs/images/live-tv.webp" width="264" alt="Live TV: browsing channels by country">
+<img src="docs/images/multi-screen.webp" width="264" alt="Multi-Screen: two channels playing side by side">
+<img src="docs/images/player.webp" width="264" alt="The player with its controls">
 
 <sub>Films shown: <a href="https://peach.blender.org">Big Buck Bunny</a> and <a href="https://mango.blender.org">Tears of Steel</a>, © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</sub>
 
