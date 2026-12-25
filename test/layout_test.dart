@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:line_icons/line_icons.dart';
 import 'package:lottie/lottie.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tiwee/core/providers.dart';
@@ -870,6 +871,52 @@ void main() {
         expect(find.text('Check for update'), findsOneWidget);
       },
     );
+
+    testWidgets('fits an iPhone in landscape without scrolling', (
+      tester,
+    ) async {
+      // Room for the notch at both sides and the home bar below.
+      tester.view.padding = const FakeViewPadding(
+        left: 62,
+        right: 62,
+        bottom: 21,
+      );
+      addTearDown(tester.view.resetPadding);
+      await _pumpAt(tester, const Size(874, 402), const SettingsPage());
+
+      final position =
+          tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+      expect(position.maxScrollExtent, 0);
+    });
+
+    testWidgets('puts the small link tiles right of Parental Control', (
+      tester,
+    ) async {
+      Rect tileAround(Finder child) => tester.getRect(
+            find.ancestor(of: child, matching: find.byType(SettingCard)),
+          );
+
+      for (final size in const [
+        Size(402, 874),
+        Size(600, 960),
+        Size(874, 402),
+        Size(1920, 1080),
+      ]) {
+        await _pumpAt(tester, size, const Setting());
+
+        final parental = tileAround(find.text('Parental'));
+        final telegram = tileAround(find.byIcon(LineIcons.telegram));
+        final github = tileAround(find.byIcon(LineIcons.github));
+        for (final link in [telegram, github]) {
+          expect(link.left, closeTo(parental.right + 8, 0.1), reason: '$size');
+          expect(link.height, lessThan(parental.height / 2), reason: '$size');
+        }
+        expect(telegram.top, closeTo(parental.top, 0.1), reason: '$size');
+        expect(github.bottom, closeTo(parental.bottom, 0.1), reason: '$size');
+        expect(tester.takeException(), isNull, reason: '$size');
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
 
     testWidgets('uses the home loader while checking for updates', (
       tester,

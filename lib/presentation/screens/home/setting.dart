@@ -27,7 +27,7 @@ const ColorFilter _greenSvgFilter = ColorFilter.mode(
   BlendMode.srcIn,
 );
 
-/// Height of the short, wide tiles (links and the update row).
+/// Height of the short, wide update tile.
 const double _kShortTileExtent = 68;
 
 /// [Setting] under the shared top bar, pushed over Home.
@@ -105,16 +105,29 @@ class Setting extends ConsumerWidget {
           ],
         ),
       ),
+      // Two small tiles in the space of one, beside Parental Control.
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          Expanded(
+            child: SettingCard(
+              onTap: () => openLink(kTelegramUrl, 'Telegram'),
+              child: const LineIcon.telegram(
+                color: Colors.blueAccent,
+                size: 24,
+              ),
+            ),
+          ),
+          Expanded(
+            child: SettingCard(
+              onTap: () => openLink(kGithubUrl, 'GitHub'),
+              child: const LineIcon.github(color: Colors.white, size: 24),
+            ),
+          ),
+        ],
+      ),
     ];
-
-    final telegramTile = SettingCard(
-      onTap: () => openLink(kTelegramUrl, 'Telegram'),
-      child: const LineIcon.telegram(color: Colors.blueAccent, size: 30),
-    );
-    final githubTile = SettingCard(
-      onTap: () => openLink(kGithubUrl, 'GitHub'),
-      child: const LineIcon.github(color: Colors.white, size: 30),
-    );
 
     return Material(
       type: MaterialType.transparency,
@@ -122,7 +135,7 @@ class Setting extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
         child: Column(
           children: [
-            const SizedBox(height: 30),
+            const SizedBox(height: 8),
             Expanded(
               child: Center(
                 child: ConstrainedBox(
@@ -131,35 +144,24 @@ class Setting extends ConsumerWidget {
                     physics: const BouncingScrollPhysics(),
                     child: Column(
                       children: [
-                        GridView(
-                          shrinkWrap: true,
-                          padding: EdgeInsets.zero,
-                          physics: const NeverScrollableScrollPhysics(),
-                          gridDelegate:
-                              const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 220,
+                        // Two or four in a row, never three: the links would
+                        // drop to a row of their own.
+                        LayoutBuilder(
+                          builder: (context, constraints) => GridView.count(
+                            shrinkWrap: true,
+                            padding: EdgeInsets.zero,
+                            physics: const NeverScrollableScrollPhysics(),
+                            crossAxisCount: constraints.maxWidth < 450 ? 2 : 4,
                             mainAxisSpacing: 8,
                             crossAxisSpacing: 8,
+                            children: primaryTiles,
                           ),
-                          children: primaryTiles,
                         ),
                         const SizedBox(height: 8),
                         const SizedBox(
                           width: double.infinity,
                           height: _kShortTileExtent,
                           child: _UpdateTile(),
-                        ),
-                        const SizedBox(height: 8),
-                        SizedBox(
-                          height: _kShortTileExtent,
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(child: telegramTile),
-                              const SizedBox(width: 8),
-                              Expanded(child: githubTile),
-                            ],
-                          ),
                         ),
                       ],
                     ),
