@@ -963,6 +963,117 @@ void main() {
     expect(fake.dataSources.last.uri, _twoStreams[1].url);
   });
 
+  group('full screen button', () {
+    const immersive = 'SystemUiMode.immersiveSticky';
+    const landscape = [
+      'DeviceOrientation.landscapeLeft',
+      'DeviceOrientation.landscapeRight',
+    ];
+    final allOrientations = [
+      for (final orientation in DeviceOrientation.values) '$orientation',
+    ];
+
+    Object? lastArguments(List<MethodCall> calls, String method) =>
+        calls.lastWhere((call) => call.method == method).arguments;
+
+    void expectRestored(List<MethodCall> calls) {
+      expect(
+        lastArguments(calls, 'SystemChrome.setEnabledSystemUIOverlays'),
+        ['SystemUiOverlay.top', 'SystemUiOverlay.bottom'],
+      );
+      expect(
+        lastArguments(calls, 'SystemChrome.setPreferredOrientations'),
+        allOrientations,
+      );
+    }
+
+    testWidgets('hides the system bars and turns to landscape, and back', (
+      tester,
+    ) async {
+      registerFakePlayer();
+      final calls = recordPlatformCalls(tester);
+      await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
+
+      await tester.tap(find.byTooltip('Full screen'));
+      await tester.pump();
+      expect(
+        lastArguments(calls, 'SystemChrome.setEnabledSystemUIMode'),
+        immersive,
+      );
+      expect(
+        lastArguments(calls, 'SystemChrome.setPreferredOrientations'),
+        landscape,
+      );
+
+      await tester.tap(find.byTooltip('Exit full screen'));
+      await tester.pump();
+      expectRestored(calls);
+      expect(find.byTooltip('Full screen'), findsOneWidget);
+    });
+
+    List<Object?> orientationRequests(List<MethodCall> calls) => [
+      for (final call in calls)
+        if (call.method == 'SystemChrome.setPreferredOrientations')
+          call.arguments,
+    ];
+
+    // iOS keeps the screen in landscape until the phone is moved.
+    testWidgets('turns an iPhone held upright back to portrait', (
+      tester,
+    ) async {
+      registerFakePlayer();
+      setViewSize(tester, const Size(402, 874));
+      final calls = recordPlatformCalls(tester);
+      await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
+      await tester.tap(find.byTooltip('Full screen'));
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('Exit full screen'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(orientationRequests(calls), [
+        landscape,
+        // iOS refuses portrait while only landscape is allowed.
+        allOrientations,
+        ['DeviceOrientation.portraitUp'],
+        allOrientations,
+      ]);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('leaves an iPhone that was already in landscape there', (
+      tester,
+    ) async {
+      registerFakePlayer();
+      setViewSize(tester, const Size(874, 402));
+      final calls = recordPlatformCalls(tester);
+      await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
+      await tester.tap(find.byTooltip('Full screen'));
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('Exit full screen'));
+      await tester.pump();
+
+      expect(orientationRequests(calls), [landscape, allOrientations]);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('leaving the player brings the system bars back', (
+      tester,
+    ) async {
+      registerFakePlayer();
+      final calls = recordPlatformCalls(tester);
+      await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
+      await tester.tap(find.byTooltip('Full screen'));
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Player), findsNothing);
+      expectRestored(calls);
+    });
+  });
+
   testWidgets('gives a plain live stream a length', (tester) async {
     final fake = registerFakePlayer();
     await _pushPlayer(

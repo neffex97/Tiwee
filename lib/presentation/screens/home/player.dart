@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:better_player/better_player.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -47,6 +48,8 @@ class _PlayerState extends ConsumerState<Player> {
   bool _playing = true;
   bool _buffering = true;
   bool _muted = false;
+  bool _fullScreen = false;
+  bool _wasPortrait = false;
   int _sourceIndex = 0;
 
   /// The current source has had its one restart.
@@ -353,6 +356,49 @@ class _PlayerState extends ConsumerState<Player> {
     unawaited(_controller.setVolume(_muted ? 0 : 1));
   }
 
+  void _toggleFullScreen() {
+    setState(() {
+      _fullScreen = !_fullScreen;
+    });
+    if (_fullScreen) {
+      _wasPortrait = MediaQuery.orientationOf(context) == Orientation.portrait;
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    } else {
+      _restoreSystemUi();
+    }
+  }
+
+  void _restoreSystemUi() {
+    SystemChrome.setEnabledSystemUIMode(
+      SystemUiMode.manual,
+      overlays: SystemUiOverlay.values,
+    );
+    unawaited(
+      _allowAllOrientations(
+        turnUpright:
+            _wasPortrait && defaultTargetPlatform == TargetPlatform.iOS,
+      ),
+    );
+  }
+
+  /// Allowing every orientation again does not turn the screen of an iPhone
+  /// back until the phone is moved, so [turnUpright] asks for portrait. That
+  /// comes a moment later: iOS refuses it while only landscape is allowed, and
+  /// does not apply the new setting at once.
+  static Future<void> _allowAllOrientations({required bool turnUpright}) async {
+    await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+    if (!turnUpright) return;
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.portraitUp,
+    ]);
+    await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+  }
+
   @override
   void dispose() {
     _hideTimer?.cancel();
@@ -363,8 +409,11 @@ class _PlayerState extends ConsumerState<Player> {
       ..removeEventsListener(_controllerListener)
       ..dispose();
     _keepAwake(false);
-    // Fullscreen may have locked the device to landscape.
-    SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+    if (_fullScreen) {
+      _restoreSystemUi();
+    } else {
+      SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+    }
     super.dispose();
   }
 
@@ -478,6 +527,7 @@ class _PlayerState extends ConsumerState<Player> {
                   playing: _playing,
                   buffering: _buffering,
                   muted: _muted,
+                  fullScreen: _fullScreen,
                   sourceIndex: _sourceIndex,
                   sourceCount: widget.streams.length,
                   canRetry: _exhausted,
@@ -488,6 +538,7 @@ class _PlayerState extends ConsumerState<Player> {
                   onBack: () => Navigator.of(context).maybePop(),
                   onTogglePlay: _togglePlay,
                   onToggleMute: _toggleMute,
+                  onToggleFullScreen: _toggleFullScreen,
                   onSelectSource: _switchSource,
                   onInteraction: _showControls,
                   onSourcePickerChanged: (open) {

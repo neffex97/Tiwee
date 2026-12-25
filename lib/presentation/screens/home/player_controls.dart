@@ -10,6 +10,7 @@ class PlayerControls extends StatelessWidget {
     required this.playing,
     required this.buffering,
     required this.muted,
+    required this.fullScreen,
     required this.sourceIndex,
     required this.sourceCount,
     required this.canRetry,
@@ -20,6 +21,7 @@ class PlayerControls extends StatelessWidget {
     required this.onBack,
     required this.onTogglePlay,
     required this.onToggleMute,
+    required this.onToggleFullScreen,
     required this.onSelectSource,
     required this.onInteraction,
     required this.onSourcePickerChanged,
@@ -32,6 +34,7 @@ class PlayerControls extends StatelessWidget {
   final bool playing;
   final bool buffering;
   final bool muted;
+  final bool fullScreen;
   final int sourceIndex;
   final int sourceCount;
 
@@ -44,6 +47,7 @@ class PlayerControls extends StatelessWidget {
   final VoidCallback onBack;
   final VoidCallback onTogglePlay;
   final VoidCallback onToggleMute;
+  final VoidCallback onToggleFullScreen;
   final ValueChanged<int> onSelectSource;
   final VoidCallback onInteraction;
   final ValueChanged<bool> onSourcePickerChanged;
@@ -500,6 +504,23 @@ class PlayerControls extends StatelessWidget {
                               ],
                             ),
                           ),
+                        ),
+                        SizedBox(width: elementGap),
+                        _RoundButton(
+                          size: 36,
+                          outlined: false,
+                          icon: Icon(
+                            fullScreen
+                                ? Icons.fullscreen_exit_rounded
+                                : Icons.fullscreen_rounded,
+                            color: Colors.white,
+                            size: 24,
+                          ),
+                          tooltip: fullScreen
+                              ? 'Exit full screen'
+                              : 'Full screen',
+                          key: const Key('player-full-screen'),
+                          onPressed: onToggleFullScreen,
                         ),
                       ],
                     ),
