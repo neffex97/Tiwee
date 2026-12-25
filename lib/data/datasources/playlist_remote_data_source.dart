@@ -16,13 +16,14 @@ const int kMaxPlaylistBytes = 64 * 1024 * 1024;
 /// secrets.
 class PlaylistRemoteDataSource {
   PlaylistRemoteDataSource({Dio? dio})
-      : _dio = dio ??
-            Dio(
-              BaseOptions(
-                connectTimeout: const Duration(seconds: 20),
-                receiveTimeout: const Duration(seconds: 120),
-              ),
-            );
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 20),
+              receiveTimeout: const Duration(seconds: 120),
+            ),
+          );
 
   static const int _maxRedirects = 5;
   static const Set<int> _redirectStatuses = {301, 302, 303, 307, 308};
@@ -59,8 +60,8 @@ class PlaylistRemoteDataSource {
     final trimmedUserAgent = userAgent?.trim();
     final effectiveUserAgent =
         trimmedUserAgent != null && trimmedUserAgent.isNotEmpty
-            ? trimmedUserAgent
-            : null;
+        ? trimmedUserAgent
+        : null;
     final authHeader = basicAuth == null
         ? null
         : 'Basic ${base64.encode(utf8.encode('${basicAuth.username}:${basicAuth.password}'))}';
@@ -69,7 +70,7 @@ class PlaylistRemoteDataSource {
     var requestUrl = url;
     var hasAuthHeader = authHeader != null;
 
-    for (var redirects = 0;; redirects++) {
+    for (var redirects = 0; ; redirects++) {
       final cancelToken = CancelToken();
       var tooLarge = false;
       final headers = <String, dynamic>{
@@ -245,6 +246,9 @@ class PlaylistRemoteDataSource {
       case DioExceptionType.badCertificate:
         return 'Could not verify the playlist server certificate.';
       case DioExceptionType.unknown:
+        return 'Could not load the playlist.';
+
+      default:
         return 'Could not load the playlist.';
     }
   }

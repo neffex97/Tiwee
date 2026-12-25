@@ -26,13 +26,14 @@ class IptvRemoteDataSource {
   IptvRemoteDataSource({
     Dio? dio,
     this.baseUrl = 'https://iptv-org.github.io/api',
-  }) : _dio = dio ??
-            Dio(
-              BaseOptions(
-                connectTimeout: const Duration(seconds: 20),
-                receiveTimeout: const Duration(seconds: 60),
-              ),
-            );
+  }) : _dio =
+           dio ??
+           Dio(
+             BaseOptions(
+               connectTimeout: const Duration(seconds: 20),
+               receiveTimeout: const Duration(seconds: 60),
+             ),
+           );
 
   final Dio _dio;
   final String baseUrl;
@@ -98,6 +99,8 @@ class IptvRemoteDataSource {
         return 'The request for $path was cancelled.';
       case DioExceptionType.badCertificate:
       case DioExceptionType.unknown:
+        return 'Could not load $path (${error.message ?? 'unknown error'}).';
+      default:
         return 'Could not load $path (${error.message ?? 'unknown error'}).';
     }
   }
