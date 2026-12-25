@@ -511,6 +511,14 @@ Future<List<ChannelEntity>> _loadPlaylistChannels(
   );
   if (!visible) return const <ChannelEntity>[];
 
+  final userAgent = ref.watch(
+    visiblePlaylistsProvider.select(
+      (list) => list
+          .where((playlist) => playlist.id == playlistId)
+          .firstOrNull
+          ?.userAgent,
+    ),
+  );
   final repository = ref.watch(playlistRepositoryProvider);
   final List<PlaylistEntry> entries;
   if (allowDownload) {
@@ -530,7 +538,15 @@ Future<List<ChannelEntity>> _loadPlaylistChannels(
     final key = playlistEntryIdentity(entry);
     final occurrence = counts[key] ?? 0;
     counts[key] = occurrence + 1;
-    channels.add(entryToChannel(playlistId, entry, occurrence: occurrence));
+    channels.add(
+      entryToChannel(
+        playlistId,
+        entry,
+        occurrence: occurrence,
+        userAgent: userAgent,
+        identity: key,
+      ),
+    );
   }
   return channels;
 }

@@ -13,12 +13,20 @@ const int _fnvPrime = 0x100000001b3;
 
 /// Converts a live [PlaylistEntry] into a [ChannelEntity] compatible with the
 /// existing grid, favourites, and player.
+///
+/// [userAgent] is the playlist's own, for entries that do not name one. It is
+/// not part of the id, so changing it keeps saved channels. Pass [identity]
+/// when [playlistEntryIdentity] is already at hand.
 ChannelEntity entryToChannel(
   String playlistId,
   PlaylistEntry entry, {
   int occurrence = 0,
+  String? userAgent,
+  String? identity,
 }) {
-  final hash = _fnv1a64('${playlistEntryIdentity(entry)}\u0000$occurrence');
+  final hash = _fnv1a64(
+    '${identity ?? playlistEntryIdentity(entry)}\u0000$occurrence',
+  );
   final group = entry.group;
   final categories = group != null && group.isNotEmpty
       ? <String>[group]
@@ -36,7 +44,7 @@ ChannelEntity entryToChannel(
       StreamEntity(
         url: entry.url,
         title: entry.name,
-        userAgent: entry.userAgent,
+        userAgent: entry.userAgent ?? userAgent,
         referrer: entry.referrer,
       ),
     ],

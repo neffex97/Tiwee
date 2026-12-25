@@ -143,6 +143,36 @@ void main() {
       },
     );
 
+    test("a playlist's User-Agent plays its channels, unless a channel has "
+        'its own', () async {
+      const ownAgent = PlaylistEntry(
+        name: 'Own',
+        url: 'https://stream.example.com/own.m3u8',
+        kind: MediaKind.live,
+        userAgent: 'Own/2',
+      );
+      final container = await testContainer(
+        playlistRepository: FakePlaylistRepository(
+          initialPlaylists: [_playlist('p1').copyWith(userAgent: 'VLC/3.0.20')],
+          initialEntries: {
+            'p1': [_entryA, ownAgent],
+          },
+        ),
+      );
+      final provider = playlistChannelsProvider('p1');
+      final sub = container.listen(provider, (_, _) {});
+      addTearDown(sub.close);
+
+      final channels = await container.read(provider.future);
+
+      expect(
+        channels.map((channel) => channel.streams!.single.userAgent),
+        ['VLC/3.0.20', 'Own/2'],
+      );
+      // Changing the playlist's User-Agent must not lose a saved channel.
+      expect(channels.first.id, entryToChannel('p1', _entryA).id);
+    });
+
     test('saved channels outlive a cleared app cache', () async {
       final root = await Directory.systemTemp.createTemp('tiwee_storage_test');
       addTearDown(() => root.delete(recursive: true));
