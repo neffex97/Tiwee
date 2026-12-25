@@ -159,6 +159,7 @@ Bug reports, ideas and pull requests are welcome. For a bigger change, please op
 
 - Channel data: [iptv-org](https://github.com/iptv-org/api)
 - Video playback: [better_player](https://pub.dev/packages/better_player)
+- Icons: [Noto Emoji](https://github.com/googlefonts/noto-emoji) and [Material Icons](https://github.com/google/material-design-icons), Apache License 2.0
 - Design inspiration: [IPTVify by Mohammad Reza Farahzad](https://dribbble.com/shots/14754204-IPTVify-App-Ui-Design)
 
 Tiwee is released under the [GNU General Public License v3.0](LICENSE.md).
