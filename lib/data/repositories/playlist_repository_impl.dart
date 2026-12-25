@@ -19,11 +19,10 @@ class PlaylistRepository implements IPlaylistRepository {
     required this._remote,
     required this._preferences,
     required this._credentialStore,
-    CatalogCacheStore? cacheStore,
+    required this._cacheStore,
     String Function()? idGenerator,
     DateTime Function()? clock,
-  })  : _cacheStore = cacheStore ?? CatalogCacheStore(),
-        _idGenerator = idGenerator ?? _defaultIdGenerator,
+  })  : _idGenerator = idGenerator ?? _defaultIdGenerator,
         _clock = clock ?? DateTime.now;
 
   final PlaylistRemoteDataSource _remote;

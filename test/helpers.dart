@@ -551,7 +551,7 @@ Future<ProviderContainer> testContainer({
         playlistRemoteDataSourceProvider
             .overrideWithValue(playlistRemoteDataSource),
       if (catalogCacheStore != null)
-        catalogCacheStoreProvider.overrideWithValue(catalogCacheStore),
+        playlistStoreProvider.overrideWithValue(catalogCacheStore),
       if (channelRepository != null)
         channelRepositoryProvider.overrideWithValue(channelRepository),
       if (playlistRepository != null)

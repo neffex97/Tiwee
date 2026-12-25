@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The stored channels of a playlist hold stream addresses, and those often
+  contain the provider login. Keep them on the device. Android 12 and later.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="tiwee/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="tiwee/" />
+    </device-transfer>
+</data-extraction-rules>

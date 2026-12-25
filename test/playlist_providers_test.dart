@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tiwee/core/providers.dart';
@@ -141,6 +142,36 @@ void main() {
         expect(channelRepo.getChannelsCalls, 0);
       },
     );
+
+    test('saved channels outlive a cleared app cache', () async {
+      final root = await Directory.systemTemp.createTemp('tiwee_storage_test');
+      addTearDown(() => root.delete(recursive: true));
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger = TestWidgetsFlutterBinding.ensureInitialized()
+          .defaultBinaryMessenger
+        ..setMockMethodCallHandler(channel, (call) async {
+          final directory = Directory('${root.path}/${call.method}');
+          return (await directory.create()).path;
+        });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final container = await testContainer(
+        playlistRemoteDataSource: FakePlaylistDataSource(
+          body: '#EXTM3U\n#EXTINF:-1,News One\nhttps://h/news.m3u8\n',
+        ),
+      );
+      final added = await container
+          .read(playlistsProvider.notifier)
+          .add(name: 'Mine', url: 'https://h/list.m3u');
+      final provider = cachedPlaylistChannelsProvider(added.id);
+      expect(await container.read(provider.future), hasLength(1));
+
+      final cache = Directory('${root.path}/getApplicationCacheDirectory');
+      if (cache.existsSync()) cache.deleteSync(recursive: true);
+      container.invalidate(provider);
+
+      expect(await container.read(provider.future), hasLength(1));
+    });
 
     test('mixed favourites keep saved order', () async {
       final favA = entryToChannel('p1', _entryA).id;

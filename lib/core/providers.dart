@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
 import 'package:tiwee/data/datasources/catalog_cache_store.dart';
@@ -62,6 +63,14 @@ final catalogCacheStoreProvider = Provider<CatalogCacheStore>((ref) {
   return CatalogCacheStore();
 });
 
+/// Provides the on-disk store for the channels of user-added playlists.
+///
+/// Not in the cache directory: the system may empty that at any time, and the
+/// saved channels of a playlist would disappear with it.
+final playlistStoreProvider = Provider<CatalogCacheStore>((ref) {
+  return CatalogCacheStore(directoryProvider: getApplicationSupportDirectory);
+});
+
 /// Provides the remote data source for user-added playlists.
 final playlistRemoteDataSourceProvider =
     Provider<PlaylistRemoteDataSource>((ref) {
@@ -108,7 +117,7 @@ final playlistRepositoryProvider = Provider<IPlaylistRepository>((ref) {
     remote: ref.watch(playlistRemoteDataSourceProvider),
     preferences: ref.watch(preferencesStoreProvider),
     credentialStore: ref.watch(playlistCredentialStoreProvider),
-    cacheStore: ref.watch(catalogCacheStoreProvider),
+    cacheStore: ref.watch(playlistStoreProvider),
   );
 });
 
