@@ -4,6 +4,7 @@ import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tiwee/core/consts.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/domain/entities/category_entity.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
@@ -202,6 +203,7 @@ class _MenuCard extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         child: FocusableTile(
+          borderRadius: kBigCardRadius,
           semanticLabel: displayName,
           onTap: () => Navigator.push(
             context,
@@ -220,6 +222,7 @@ class _MenuCard extends StatelessWidget {
             icon: card.icon,
             text: displayName,
             isLiveCard: isLive,
+            dotColor: card.dotColor,
           ),
         ),
       ),
@@ -239,6 +242,7 @@ class _PlaylistMenuCard extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         child: FocusableTile(
+          borderRadius: kBigCardRadius,
           semanticLabel: playlist.name,
           onTap: () => Navigator.push(
             context,
@@ -267,6 +271,15 @@ class _MenuCardConfig {
   final String title;
   final SvgGenImage icon;
   final String? categoryId;
+
+  /// Colour of the dot before the count. Computed, not stored: [defaults] is
+  /// cached, so a field added to it stays null across a hot reload.
+  Color get dotColor => switch (categoryId) {
+        null => const Color(0xffB3C4EC),
+        'movies' => Colors.white,
+        'series' => const Color(0xffE0917B),
+        _ => kPurple,
+      };
 
   // Not const: the generated asset refs are getters, so the list is built
   // once at first use instead of being folded into a const literal.

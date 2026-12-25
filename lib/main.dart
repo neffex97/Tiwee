@@ -17,9 +17,7 @@ Future<void> main() async {
 
   runApp(
     ProviderScope(
-      overrides: [
-        sharedPreferencesProvider.overrideWithValue(preferences),
-      ],
+      overrides: [sharedPreferencesProvider.overrideWithValue(preferences)],
       child: const TiweeApp(),
     ),
   );
@@ -53,7 +51,7 @@ class TiweeApp extends ConsumerWidget {
           brightness: Brightness.dark,
         ),
         brightness: Brightness.dark,
-        textTheme: GoogleFonts.soraTextTheme(ThemeData.dark().textTheme),
+        textTheme: GoogleFonts.figtreeTextTheme(ThemeData.dark().textTheme),
         scaffoldBackgroundColor: colors.background,
         extensions: [colors],
         snackBarTheme: SnackBarThemeData(

@@ -341,6 +341,22 @@ void main() {
       },
     );
 
+    testWidgets('a card keeps its count directly under its title', (
+      tester,
+    ) async {
+      await _pumpHome(tester, size: _landscape);
+      await tester.pumpAndSettle();
+
+      final card = find.byType(BigCardChannels).first;
+      final title = tester.getRect(
+        find.descendant(of: card, matching: find.text('Live')),
+      );
+      final count = tester.getRect(
+        find.descendant(of: card, matching: find.textContaining('Channels')),
+      );
+      expect(count.top - title.bottom, inInclusiveRange(0, 12));
+    });
+
     testWidgets('HomeShortcuts lays out along the given axis', (tester) async {
       for (final axis in Axis.values) {
         await pumpApp(

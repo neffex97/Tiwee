@@ -4,6 +4,9 @@ import 'package:tiwee/core/consts.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
 import 'package:tiwee/gen/assets.gen.dart';
 
+/// Corner radius of a Home card, shared with its focus ring.
+const double kBigCardRadius = 20;
+
 /// Menu tile for a channel group.
 ///
 /// Everything inside is bounded: the icon gets a fixed box so tiles line up
@@ -18,6 +21,7 @@ class BigCardChannels extends StatelessWidget {
     required this.channelsCount,
     super.key,
     this.isLiveCard = false,
+    this.dotColor = kPurple,
   });
 
   static const double _iconExtent = 40;
@@ -27,33 +31,46 @@ class BigCardChannels extends StatelessWidget {
   final int channelsCount;
   final bool isLiveCard;
 
+  /// Colour of the dot before the count, while the group has channels.
+  final Color dotColor;
+
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: context.colors.card,
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(kBigCardRadius),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            SizedBox(
-              height: _iconExtent,
-              width: _iconExtent,
-              child: icon.svg(),
-            ),
-            Flexible(
-              flex: 3,
-              child: _Title(text: text, isLiveCard: isLiveCard),
-            ),
-            Flexible(
-              flex: 2,
-              child: _CountRow(count: channelsCount, isLiveCard: isLiveCard),
-            ),
-          ],
+      child: LayoutBuilder(
+        builder: (context, constraints) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            (constraints.maxWidth * 0.16).clamp(14.0, 32.0),
+            18,
+            12,
+            10,
+          ),
+          // Icon, title and count sit together, a little below the middle.
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(
+                height: _iconExtent,
+                width: _iconExtent,
+                child: icon.svg(),
+              ),
+              const SizedBox(height: 14),
+              Flexible(
+                flex: 3,
+                child: _Title(text: text, isLiveCard: isLiveCard),
+              ),
+              const SizedBox(height: 4),
+              Flexible(
+                flex: 2,
+                child: _CountRow(count: channelsCount, dotColor: dotColor),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -69,8 +86,8 @@ class _Title extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const style = TextStyle(
-      fontSize: 18,
-      fontWeight: FontWeight.w600,
+      fontSize: 20,
+      fontWeight: FontWeight.w500,
       color: Colors.white,
     );
 
@@ -103,16 +120,16 @@ class _Title extends StatelessWidget {
         children: [
           DecoratedBox(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(9),
-              color: Colors.red,
+              borderRadius: BorderRadius.circular(6),
+              color: const Color(0xffE85A49),
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 1, horizontal: 7),
               child: Text(
                 words.first,
                 style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w600,
                   color: Colors.white,
                 ),
               ),
@@ -134,20 +151,13 @@ class _Title extends StatelessWidget {
 }
 
 class _CountRow extends StatelessWidget {
-  const _CountRow({required this.count, required this.isLiveCard});
+  const _CountRow({required this.count, required this.dotColor});
 
   final int count;
-  final bool isLiveCard;
+  final Color dotColor;
 
   @override
   Widget build(BuildContext context) {
-    // Grey reads as "nothing here", which is the only state worth signalling.
-    final dotColor = count == 0
-        ? Colors.grey
-        : isLiveCard
-            ? Colors.redAccent
-            : kPurple;
-
     return FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
@@ -157,14 +167,18 @@ class _CountRow extends StatelessWidget {
           Container(
             width: 6,
             height: 6,
-            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+            // Grey reads as "nothing here".
+            decoration: BoxDecoration(
+              color: count == 0 ? Colors.grey : dotColor,
+              shape: BoxShape.circle,
+            ),
           ),
-          const SizedBox(width: 5),
+          const SizedBox(width: 6),
           Text(
             '${NumberFormat.decimalPattern().format(count)} Channels',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12, color: Colors.white54),
+            style: const TextStyle(fontSize: 13, color: Colors.white38),
           ),
         ],
       ),
