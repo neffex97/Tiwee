@@ -27,6 +27,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # The SDK path ends up in the build ID of native libraries, so it has to be
+      # the path F-Droid uses.
+      - name: Move the Android SDK to /opt/android-sdk
+        run: |
+          sudo mv "$ANDROID_HOME" /opt/android-sdk
+          echo "ANDROID_HOME=/opt/android-sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=/opt/android-sdk" >> "$GITHUB_ENV"
       - name: Install the pinned Flutter version
         run: |
           version=$(sed -n -E 's/.*"flutter": *"([^"]+)".*/\1/p' .fvmrc)
