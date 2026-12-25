@@ -1,0 +1,16 @@
+Tiwee is a free, open source live TV player for Android phones, tablets and Android TV. Watch public channels from around the world, or add your own playlist. No account needed.
+
+Features:
+
+* Channels from around the world: browse by country or category, or search them all
+* Your own playlists: add an M3U/M3U8 link or an Xtream Codes login
+* Multi-Screen: watch two channels at once and choose which one you hear
+* Quality control: choose the quality you prefer, or switch to another source when a channel has several
+* Saved and Recent: your favourites and the last 20 channels you watched
+* Parental control: channels marked as adult are hidden by default, and a PIN can keep it that way
+* Sleep timer and a built-in speed test
+* Works with a TV remote or a keyboard
+
+Tiwee is a player and does not host any video. The built-in channel list comes from the public iptv-org project, and your own playlists come from your provider. Public streams can go offline or be blocked in some countries.
+
+If your provider's address starts with http:// rather than https://, your login is sent without encryption.

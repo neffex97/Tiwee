@@ -1,0 +1,2 @@
+* New category icons, all under open source licenses
+* Animation and Comedy pages no longer load a background picture from other websites
