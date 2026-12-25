@@ -96,6 +96,10 @@ class PlayerControls extends StatelessWidget {
 
   void _showSources(BuildContext context) {
     onSourcePickerChanged(true);
+    // Where a remote starts, also when no row is ticked.
+    final focusedQuality = qualityChoices.contains(selectedQuality)
+        ? selectedQuality
+        : qualityChoices.first;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -124,23 +128,35 @@ class PlayerControls extends StatelessWidget {
                   ),
                 ),
               ),
-              for (final h in qualityChoices)
+              if (qualityChoices.length == 1)
                 ListTile(
-                  autofocus: h == selectedQuality,
                   title: Text(
-                    qualityLabel(h),
-                    style: TextStyle(
-                      color: h == selectedQuality ? kPurple : Colors.white,
-                    ),
+                    qualityChoices.single == 0
+                        ? 'Set automatically'
+                        : '${qualityLabel(qualityChoices.single)} · '
+                              'the only quality',
+                    style: const TextStyle(color: Colors.white54),
                   ),
-                  trailing: h == selectedQuality
-                      ? const Icon(Icons.check, color: kPurple)
-                      : null,
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    onSelectQuality(h);
-                  },
-                ),
+                )
+              else
+                for (final h in qualityChoices)
+                  ListTile(
+                    key: Key('quality-$h'),
+                    autofocus: h == focusedQuality,
+                    title: Text(
+                      qualityLabel(h),
+                      style: TextStyle(
+                        color: h == selectedQuality ? kPurple : Colors.white,
+                      ),
+                    ),
+                    trailing: h == selectedQuality
+                        ? const Icon(Icons.check, color: kPurple)
+                        : null,
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      onSelectQuality(h);
+                    },
+                  ),
               if (sourceCount > 1 || canRetry) ...[
                 const Padding(
                   padding: EdgeInsets.fromLTRB(20, 16, 20, 4),
@@ -156,6 +172,7 @@ class PlayerControls extends StatelessWidget {
                 ),
                 for (var i = 0; i < sourceCount; i++)
                   ListTile(
+                    autofocus: qualityChoices.length == 1 && i == sourceIndex,
                     title: Text(
                       'Source ${i + 1}',
                       style: TextStyle(

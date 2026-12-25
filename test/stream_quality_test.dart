@@ -42,8 +42,24 @@ void main() {
       expect(trackHeights([1080, 720, 720, null, 0, 480]), [1080, 720, 480]);
     });
 
-    test('qualityChoices', () {
-      expect(qualityChoices([1080, 720]), [0, 1080, 720, 480, 360, 240]);
+    test('qualityChoices offers only what the channel has', () {
+      expect(qualityChoices([720, 1080, 720]), [0, 1080, 720]);
+      expect(qualityChoices([720]), [720]);
+      expect(qualityChoices([0]), [0]);
+      expect(qualityChoices([]), [0]);
+    });
+
+    test('sourceForHeight', () {
+      const heights = [
+        [1080, 720],
+        [720],
+        [360],
+        <int>[],
+      ];
+      expect(sourceForHeight(heights, 0, 720), 0);
+      expect(sourceForHeight(heights, 1, 720), 1, reason: 'it already plays');
+      expect(sourceForHeight(heights, 1, 360), 2);
+      expect(sourceForHeight(heights, 3, 480), 3, reason: 'nobody has it');
     });
   });
 }

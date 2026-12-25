@@ -52,6 +52,12 @@ class _PlayerState extends ConsumerState<Player> {
   bool _wasPortrait = false;
   int _sourceIndex = 0;
 
+  /// What the streams opened so far turned out to offer, by source.
+  final Map<int, List<int>> _knownHeights = {};
+
+  /// Sources that did not play: their qualities are not offered.
+  final Set<int> _failed = {};
+
   /// The current source has had its one restart.
   bool _restarted = false;
   Timer? _steady;
@@ -257,8 +263,11 @@ class _PlayerState extends ConsumerState<Player> {
   void _handleAttemptFailure(int failedAttempt) {
     if (!mounted || failedAttempt != _attempt) return;
 
+    _failed.add(_sourceIndex);
     final nextPos = _pos + 1;
     if (nextPos >= _order.length) {
+      // Any of them can be tried again from here.
+      _failed.clear();
       _hideTimer?.cancel();
       _steady?.cancel();
       _exhausted = true;
@@ -282,6 +291,7 @@ class _PlayerState extends ConsumerState<Player> {
     try {
       _tracks = List.of(_controller.betterPlayerAsmsTracks);
       _trackHeights = trackHeights(_tracks.map((t) => t.height));
+      if (_trackHeights.isNotEmpty) _knownHeights[_sourceIndex] = _trackHeights;
       _applyQuality();
     } catch (_) {}
   }
@@ -312,14 +322,36 @@ class _PlayerState extends ConsumerState<Player> {
     } catch (_) {}
   }
 
+  /// The heights each source comes in: those of its stream once it was opened,
+  /// before that the one the catalog gives. Empty when unknown or offline.
+  List<List<int>> get _sourceHeights => [
+    for (final (index, stream) in widget.streams.indexed)
+      if (_failed.contains(index))
+        const []
+      else
+        _knownHeights[index] ??
+            [if (stream.qualityRank > 0) stream.qualityRank],
+  ];
+
+  /// The menu row that is in effect: a limit saved on another channel can lie
+  /// between the heights of this one. -1 when the height is unknown.
+  int _selectedQuality(int cap) => cap == 0
+      ? 0
+      : targetHeight(_sourceHeights[_sourceIndex], cap) ?? -1;
+
   void _selectQuality(int h) {
+    final hadLimit = ref.read(playerQualityProvider) > 0;
     ref.read(playerQualityProvider.notifier).select(h);
-    _applyQuality();
-    if (_trackHeights.isEmpty && h > 0) {
-      final best = startIndexForCap(widget.streams, h);
-      if (best != _sourceIndex) {
-        _switchSource(best);
-      }
+    final source = switch (h) {
+      > 0 => sourceForHeight(_sourceHeights, _sourceIndex, h),
+      // Without a limit before, the source is the user's own choice.
+      _ when hadLimit => bestSource(_sourceHeights, _sourceIndex),
+      _ => _sourceIndex,
+    };
+    if (source != _sourceIndex || _exhausted) {
+      _switchSource(source);
+    } else {
+      _applyQuality();
     }
     _showControls();
   }
@@ -329,6 +361,7 @@ class _PlayerState extends ConsumerState<Player> {
     if (index == _sourceIndex && !_exhausted) return;
     _exhausted = false;
     _restarted = false;
+    _failed.remove(index);
     _order = sourceOrder(widget.streams.length, index);
     _pos = 0;
     _replaceController(index);
@@ -531,8 +564,12 @@ class _PlayerState extends ConsumerState<Player> {
                 sourceIndex: _sourceIndex,
                 sourceCount: widget.streams.length,
                 canRetry: _exhausted,
-                qualityChoices: qualityChoices(_trackHeights),
-                selectedQuality: ref.watch(playerQualityProvider),
+                qualityChoices: qualityChoices(
+                  _sourceHeights.expand((heights) => heights),
+                ),
+                selectedQuality: _selectedQuality(
+                  ref.watch(playerQualityProvider),
+                ),
                 onSelectQuality: _selectQuality,
                 sourceQualities: [for (final s in widget.streams) s.quality],
                 onBack: () => Navigator.of(context).maybePop(),

@@ -1,6 +1,6 @@
-import 'package:tiwee/domain/entities/channel_entity.dart';
+import 'dart:math' as math;
 
-const List<int> kQualityPresets = [720, 480, 360, 240];
+import 'package:tiwee/domain/entities/channel_entity.dart';
 
 String qualityLabel(int maxHeight) => maxHeight == 0 ? 'Auto' : '${maxHeight}p';
 
@@ -85,14 +85,28 @@ List<int> trackHeights(Iterable<int?> heights) {
   return sorted;
 }
 
-List<int> qualityChoices(List<int> trackHeights) {
-  final distinct = <int>{};
-  for (final h in kQualityPresets) {
-    if (h > 0) distinct.add(h);
+/// The rows of the quality menu for a channel that comes in [heights]: Auto (0)
+/// and every height, or the only one it has, or just Auto when none is known.
+List<int> qualityChoices(Iterable<int> heights) {
+  final known = trackHeights(heights);
+  return known.length == 1 ? known : [0, ...known];
+}
+
+/// The source to play for [height], given the [heights] each source comes in:
+/// [current] when it has it, or when no source does, so that nothing restarts
+/// without need.
+int sourceForHeight(List<List<int>> heights, int current, int height) {
+  if (heights[current].contains(height)) return current;
+  final other = heights.indexWhere((own) => own.contains(height));
+  return other < 0 ? current : other;
+}
+
+/// The source with the greatest height, [current] unless another beats it.
+int bestSource(List<List<int>> heights, int current) {
+  int top(int source) => heights[source].fold(0, math.max);
+  var best = current;
+  for (var i = 0; i < heights.length; i++) {
+    if (top(i) > top(best)) best = i;
   }
-  for (final h in trackHeights) {
-    if (h > 0) distinct.add(h);
-  }
-  final sorted = distinct.toList()..sort((a, b) => b.compareTo(a));
-  return [0, ...sorted];
+  return best;
 }
