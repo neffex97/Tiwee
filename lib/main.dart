@@ -1,7 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tiwee/core/consts.dart';
 import 'package:tiwee/core/providers.dart';
@@ -10,6 +10,7 @@ import 'package:tiwee/presentation/screens/splash/splash_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerFontLicense();
 
   // Loaded up front so favourites, parental settings and the chosen palette
   // are readable synchronously while widgets build.
@@ -21,6 +22,15 @@ Future<void> main() async {
       child: const TiweeApp(),
     ),
   );
+}
+
+/// Lists the licence of the bundled font on the licences page.
+void registerFontLicense() {
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const [
+      'Figtree',
+    ], await rootBundle.loadString('assets/fonts/OFL.txt'));
+  });
 }
 
 class TiweeApp extends ConsumerWidget {
@@ -51,7 +61,7 @@ class TiweeApp extends ConsumerWidget {
           brightness: Brightness.dark,
         ),
         brightness: Brightness.dark,
-        textTheme: GoogleFonts.figtreeTextTheme(ThemeData.dark().textTheme),
+        textTheme: ThemeData.dark().textTheme.apply(fontFamily: 'Figtree'),
         scaffoldBackgroundColor: colors.background,
         extensions: [colors],
         snackBarTheme: SnackBarThemeData(
