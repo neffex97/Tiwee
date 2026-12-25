@@ -12,6 +12,7 @@ import 'package:tiwee/gen/assets.gen.dart';
 import 'package:tiwee/presentation/shell/app_menu.dart';
 import 'package:tiwee/presentation/widgets/app_top_bar.dart';
 import 'package:tiwee/presentation/widgets/channel_grid.dart';
+import 'package:tiwee/presentation/widgets/search_field_arrows.dart';
 
 const String _ungroupedGroup = 'Ungrouped';
 
@@ -142,31 +143,33 @@ class _PlaylistChannelsPageState extends ConsumerState<PlaylistChannelsPage> {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: TextField(
-            key: const Key('playlist-channels-search'),
-            controller: _searchController,
-            textInputAction: TextInputAction.search,
-            style: const TextStyle(color: Colors.white),
-            onChanged: (value) => setState(() => _query = value),
-            decoration: InputDecoration(
-              hintText: 'Search channels',
-              hintStyle: const TextStyle(color: Colors.white38),
-              prefixIcon: const Icon(Icons.search, color: Colors.white38),
-              suffixIcon: _query.isEmpty
-                  ? null
-                  : IconButton(
-                      icon: const Icon(Icons.close),
-                      color: Colors.white38,
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() => _query = '');
-                      },
-                    ),
-              filled: true,
-              fillColor: context.colors.card,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide.none,
+          child: SearchFieldArrows(
+            child: TextField(
+              key: const Key('playlist-channels-search'),
+              controller: _searchController,
+              textInputAction: TextInputAction.search,
+              style: const TextStyle(color: Colors.white),
+              onChanged: (value) => setState(() => _query = value),
+              decoration: InputDecoration(
+                hintText: 'Search channels',
+                hintStyle: const TextStyle(color: Colors.white38),
+                prefixIcon: const Icon(Icons.search, color: Colors.white38),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.close),
+                        color: Colors.white38,
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
+                      ),
+                filled: true,
+                fillColor: context.colors.card,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
               ),
             ),
           ),
