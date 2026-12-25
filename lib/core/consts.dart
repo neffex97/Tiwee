@@ -70,4 +70,4 @@ const Map<String, String> kCategoryType = {
 
 /// Links opened from the settings screen.
 const String kTelegramUrl = 'https://telegram.me/Neffex97';
-const String kGithubUrl = 'https://github.com/NatureSmiling';
+const String kGithubUrl = 'https://github.com/neffex97/Tiwee';
