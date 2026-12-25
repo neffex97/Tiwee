@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:tiwee/core/consts.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
+import 'package:tiwee/core/utils/sleep_timer.dart';
 import 'package:tiwee/presentation/screens/home/parental_control_page.dart';
 import 'package:tiwee/presentation/screens/home/playlists_page.dart';
 import 'package:tiwee/presentation/screens/home/saved_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/setting.dart';
+import 'package:tiwee/presentation/widgets/focusable_tile.dart';
 import 'package:tiwee/presentation/widgets/playlist/add_playlist_dialog.dart';
 import 'package:tiwee/presentation/widgets/setting/sleep_timer_picker.dart';
 
@@ -133,11 +136,10 @@ Future<void> _openOverHome(BuildContext context, Widget page) {
   return navigator.push<void>(MaterialPageRoute<void>(builder: (_) => page));
 }
 
-/// The scrollable list of [AppMenuItem]s shown in the drawer.
-///
-/// Each entry is a rounded card with a round icon chip, like the shortcut
-/// chips on Home; the selected one is tinted purple. [header] scrolls with
-/// the entries so short windows keep every entry reachable.
+/// The entries of the drawer: the destinations as rows, like the shortcuts on
+/// Home, and the utilities as three small tiles below, like the tiles of the
+/// settings screen. [header] scrolls with them, so short windows keep every
+/// entry reachable.
 class AppMenuList extends ConsumerWidget {
   const AppMenuList({
     required this.onItemTap,
@@ -161,82 +163,200 @@ class AppMenuList extends ConsumerWidget {
     final playlistCount = ref.watch(
       visiblePlaylistsProvider.select((list) => list.length),
     );
+    final sleepsAt = ref.watch(sleepTimerProvider.select((it) => it.endsAt));
 
-    Widget tile(AppMenuItem item) {
-      final selected = item == current;
-      final count = switch (item) {
+    AppMenuEntry entry(AppMenuItem item) => AppMenuEntry(
+      key: Key('menu-item-${item.name}'),
+      item: item,
+      selected: item == current,
+      // A remote starts where the user is.
+      autofocus: item == (current ?? AppMenuItem.home),
+      asTile: AppMenuItem.bottomGroup.contains(item),
+      count: switch (item) {
         AppMenuItem.saved => savedCount,
         AppMenuItem.playlists => playlistCount,
         _ => 0,
-      };
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-        child: ListTile(
-          key: Key('menu-item-${item.name}'),
-          selected: selected,
-          selectedColor: Colors.white,
-          selectedTileColor: kPurple.withValues(alpha: 0.16),
-          tileColor: context.colors.card,
-          textColor: Colors.white70,
-          focusColor: Colors.white12,
-          visualDensity: const VisualDensity(vertical: -1),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: selected
-                ? BorderSide(color: kPurple.withValues(alpha: 0.7))
-                : BorderSide.none,
-          ),
-          contentPadding: const EdgeInsetsDirectional.only(start: 10, end: 12),
-          horizontalTitleGap: 12,
-          minLeadingWidth: 36,
-          leading: _IconChip(
-            icon: selected ? item.selectedIcon : item.icon,
-            selected: selected,
-          ),
-          // One line: a long label scales down a little instead of wrapping.
-          title: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              item.label,
-              maxLines: 1,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              ),
+      },
+      status: item == AppMenuItem.sleepTimer
+          ? (sleepsAt == null
+                ? 'Off'
+                : 'until ${DateFormat.jm().format(sleepsAt)}')
+          : null,
+      active: item == AppMenuItem.sleepTimer && sleepsAt != null,
+      onTap: () => onItemTap(item),
+    );
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ?header,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 2,
+              children: AppMenuItem.topGroup.map(entry).toList(),
             ),
           ),
-          trailing: count > 0
-              ? Badge.count(
-                  count: count,
-                  backgroundColor: kPurple,
-                  textColor: Colors.white,
-                )
-              : null,
-          onTap: () => onItemTap(item),
-        ),
-      );
-    }
-
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 16),
-      children: [
-        ?header,
-        for (final item in AppMenuItem.topGroup) tile(item),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-          child: Divider(height: 1, color: Colors.white12),
-        ),
-        for (final item in AppMenuItem.bottomGroup) tile(item),
-      ],
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            child: Divider(height: 1, color: Colors.white12),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              spacing: 8,
+              children: [
+                for (final item in AppMenuItem.bottomGroup)
+                  Expanded(child: entry(item)),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
-/// The round icon chip of a menu entry: dark with a soft icon, or the brand
-/// purple gradient with a white icon when selected.
-class _IconChip extends StatelessWidget {
-  const _IconChip({required this.icon, required this.selected});
+/// One entry of [AppMenuList]: a row, or a small tile when [asTile].
+class AppMenuEntry extends StatelessWidget {
+  const AppMenuEntry({
+    required this.item,
+    required this.selected,
+    required this.onTap,
+    this.asTile = false,
+    this.autofocus = false,
+    this.count = 0,
+    this.status,
+    this.active = false,
+    super.key,
+  });
+
+  final AppMenuItem item;
+
+  /// Whether this is the page being shown.
+  final bool selected;
+  final VoidCallback onTap;
+  final bool asTile;
+  final bool autofocus;
+
+  /// Shown at the end of a row when positive.
+  final int count;
+
+  /// A second line on a tile, green while [active].
+  final String? status;
+  final bool active;
+
+  static const double _rowHeight = 48;
+  static const double _tileHeight = 78;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      selected: selected,
+      child: FocusableTile(
+        autofocus: autofocus,
+        borderRadius: 16,
+        onTap: onTap,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            color: selected
+                ? kPurple.withValues(alpha: 0.18)
+                : asTile
+                ? context.colors.card
+                : null,
+          ),
+          child: asTile ? _tile() : _row(),
+        ),
+      ),
+    );
+  }
+
+  Widget _row() {
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 6, end: 12),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: _rowHeight),
+        child: Row(
+          children: [
+            _IconSquare(
+              icon: selected ? item.selectedIcon : item.icon,
+              selected: selected,
+            ),
+            const SizedBox(width: 12),
+            // One line: a long label scales down instead of wrapping.
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  item.label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+            if (count > 0)
+              Badge.count(
+                count: count,
+                backgroundColor: Colors.white12,
+                textColor: Colors.white70,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tile() {
+    return SizedBox(
+      height: _tileHeight,
+      child: Padding(
+        padding: const EdgeInsets.all(6),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                selected || active ? item.selectedIcon : item.icon,
+                size: 22,
+                color: active ? Colors.green : Colors.white70,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                item.label,
+                maxLines: 1,
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+              ),
+              if (status case final status?)
+                Text(
+                  status,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: active ? Colors.green : Colors.white38,
+                    fontSize: 11,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The icon of a row on a rounded square, as on Home's shortcuts; the logo's
+/// violet when selected.
+class _IconSquare extends StatelessWidget {
+  const _IconSquare({required this.icon, required this.selected});
 
   final IconData icon;
   final bool selected;
@@ -245,22 +365,20 @@ class _IconChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: selected ? null : context.colors.background,
-        gradient: selected
-            ? const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xff6A359C), Color(0xff9969C7)],
-              )
-            : null,
+        borderRadius: BorderRadius.circular(13),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: selected
+              ? const [Color(0xffAB6DF4), Color(0xff8B46EA)]
+              : const [Color(0x24FFFFFF), Color(0x38FFFFFF)],
+        ),
       ),
-      child: SizedBox(
-        width: 36,
-        height: 36,
+      child: SizedBox.square(
+        dimension: 36,
         child: Icon(
           icon,
-          size: 19,
+          size: 20,
           color: selected ? Colors.white : Colors.white70,
         ),
       ),

@@ -18,6 +18,7 @@ import 'package:tiwee/presentation/screens/home/menu.dart';
 import 'package:tiwee/presentation/screens/home/playlists_page.dart';
 import 'package:tiwee/presentation/screens/home/saved_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/setting.dart';
+import 'package:tiwee/presentation/shell/app_menu.dart';
 import 'package:tiwee/presentation/shell/window_class.dart';
 import 'package:tiwee/presentation/widgets/app_top_bar.dart';
 import 'package:tiwee/presentation/widgets/clock_label.dart';
@@ -971,7 +972,7 @@ void main() {
           ]) {
             expect(
               tester
-                  .widget<ListTile>(find.byKey(Key('menu-item-$name')))
+                  .widget<AppMenuEntry>(find.byKey(Key('menu-item-$name')))
                   .selected,
               name == entry.value,
               reason: name,

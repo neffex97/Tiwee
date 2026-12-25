@@ -153,7 +153,7 @@ void main() {
         final selected = [
           for (final item in AppMenuItem.values)
             if (tester
-                .widget<ListTile>(find.byKey(Key('menu-item-${item.name}')))
+                .widget<AppMenuEntry>(find.byKey(Key('menu-item-${item.name}')))
                 .selected)
               item,
         ];

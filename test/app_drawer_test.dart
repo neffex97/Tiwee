@@ -13,12 +13,7 @@ import 'helpers.dart';
 
 /// A page with a button that opens the drawer and one that pushes [next].
 class _TestPage extends ConsumerWidget {
-  const _TestPage(
-    this.name, {
-    this.next,
-    this.current,
-    this.direct = false,
-  });
+  const _TestPage(this.name, {this.next, this.current, this.direct = false});
 
   final String name;
 
@@ -49,9 +44,9 @@ class _TestPage extends ConsumerWidget {
           if (next != null)
             TextButton(
               key: const Key('push-next'),
-              onPressed: () => Navigator.of(context).push<void>(
-                MaterialPageRoute<void>(builder: (_) => next!),
-              ),
+              onPressed: () => Navigator.of(
+                context,
+              ).push<void>(MaterialPageRoute<void>(builder: (_) => next!)),
               child: const Text('next'),
             ),
         ],
@@ -93,43 +88,55 @@ const _stack = _TestPage(
   next: _TestPage('A', next: _TestPage('B', next: _TestPage('C'))),
 );
 
-ListTile _tile(WidgetTester tester, String name) =>
-    tester.widget<ListTile>(find.byKey(Key('menu-item-$name')));
+AppMenuEntry _tile(WidgetTester tester, String name) =>
+    tester.widget<AppMenuEntry>(find.byKey(Key('menu-item-$name')));
 
 void main() {
   group('showAppDrawer', () {
-    testWidgets('shows the seven labels in order and the divider', (
-      tester,
-    ) async {
+    testWidgets('shows every entry and closes with its button', (tester) async {
       await _pumpHome(tester);
       await _openDrawer(tester);
 
-      expect(find.byKey(const Key('app-drawer')), findsOneWidget);
-      double? previousTop;
-      for (final label in [
-        'Home',
-        'Saved',
-        'Playlists',
-        'Add playlist',
-        'Parental control',
-        'Sleep timer',
-        'Settings',
-      ]) {
-        final finder = find.descendant(
-          of: find.byKey(const Key('app-drawer')),
-          matching: find.text(label),
+      for (final item in AppMenuItem.values) {
+        expect(
+          find.descendant(
+            of: find.byKey(Key('menu-item-${item.name}')),
+            matching: find.text(item.label),
+          ),
+          findsOneWidget,
+          reason: item.name,
         );
-        expect(finder, findsOneWidget, reason: label);
-        final top = tester.getTopLeft(finder).dy;
-        if (previousTop != null) expect(top, greaterThan(previousTop));
-        previousTop = top;
       }
+
+      await tester.tap(find.byKey(const Key('app-drawer-close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('app-drawer')), findsNothing);
+    });
+
+    testWidgets('fits an iPhone in landscape without scrolling', (
+      tester,
+    ) async {
+      tester.view.padding = const FakeViewPadding(
+        left: 62,
+        right: 62,
+        bottom: 21,
+      );
+      addTearDown(tester.view.resetPadding);
+      await _pumpHome(tester, surfaceSize: const Size(874, 402));
+      await _openDrawer(tester);
+
+      final drawer = find.byKey(const Key('app-drawer'));
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(of: drawer, matching: find.byType(Scrollable)),
+          )
+          .position;
+      expect(position.maxScrollExtent, 0);
+      // The notch is on top of the width, not taken out of it.
+      expect(tester.getRect(drawer).width, 320 + 62);
       expect(
-        find.descendant(
-          of: find.byKey(const Key('app-drawer')),
-          matching: find.byType(Divider),
-        ),
-        findsOneWidget,
+        tester.getRect(find.byKey(const Key('menu-item-settings'))).right,
+        lessThanOrEqualTo(874 - 62),
       );
     });
 
@@ -151,14 +158,15 @@ void main() {
       );
     });
 
-    testWidgets('is full height and capped at 320 wide, left aligned', (
+    testWidgets('is full height and capped at 320 wide, right aligned', (
       tester,
     ) async {
       await _pumpHome(tester);
       await _openDrawer(tester);
 
       final rect = tester.getRect(find.byKey(const Key('app-drawer')));
-      expect(rect.left, 0);
+      // On the side of the button that opens it.
+      expect(rect.right, 400);
       expect(rect.width, 320);
       expect(rect.height, 900);
     });
@@ -171,9 +179,7 @@ void main() {
       expect(rect.width, closeTo(255, 0.01));
     });
 
-    testWidgets('Back closes it and leaves the page unchanged', (
-      tester,
-    ) async {
+    testWidgets('Back closes it and leaves the page unchanged', (tester) async {
       await _pumpHome(tester, home: _stack);
       await _pushThrough(tester, 1);
       await _openDrawer(tester);
@@ -191,7 +197,7 @@ void main() {
       await _pumpHome(tester);
       await _openDrawer(tester);
 
-      await tester.tapAt(const Offset(380, 450));
+      await tester.tapAt(const Offset(20, 450));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('app-drawer')), findsNothing);
@@ -365,8 +371,8 @@ void main() {
       await _pumpHome(tester);
       await _openDrawer(tester);
 
-      // Home, Saved, Playlists, Add playlist, Parental, Sleep timer.
-      for (var i = 0; i < 6; i++) {
+      // From Home over Saved, Playlists and Add playlist to the tiles below.
+      for (var i = 0; i < 4; i++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
         await tester.pump();
       }
@@ -376,6 +382,23 @@ void main() {
       expect(find.byKey(const Key('app-drawer')), findsNothing);
       expect(find.text('Stop playback after'), findsOneWidget);
     });
+  });
+
+  testWidgets('a remote starts on the entry of the page being shown', (
+    tester,
+  ) async {
+    await _pumpHome(
+      tester,
+      home: const _TestPage('Home', current: AppMenuItem.playlists),
+    );
+    await _openDrawer(tester);
+
+    // One up from Playlists is Saved.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.byType(SavedChannelsPage), findsOneWidget);
   });
 
   group('openMenuItem', () {

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tiwee/core/utils/sleep_timer.dart';
 import 'package:tiwee/domain/entities/playlist_entity.dart';
 import 'package:tiwee/presentation/shell/app_menu.dart';
 
@@ -71,14 +73,16 @@ void main() {
         'Sleep timer',
         'Settings',
       ];
-      double? previousTop;
-      for (final label in labels) {
-        final finder = find.text(label);
-        expect(finder, findsOneWidget, reason: label);
-        final top = tester.getTopLeft(finder).dy;
-        if (previousTop != null) expect(top, greaterThan(previousTop));
-        previousTop = top;
+      // Four rows, then three tiles side by side.
+      final spots = [
+        for (final label in labels) tester.getCenter(find.text(label)),
+      ];
+      for (var i = 1; i < 4; i++) {
+        expect(spots[i].dy, greaterThan(spots[i - 1].dy), reason: labels[i]);
       }
+      expect(spots[4].dy, greaterThan(spots[3].dy));
+      expect(spots[4].dx, lessThan(spots[5].dx));
+      expect(spots[5].dx, lessThan(spots[6].dx));
       expect(find.byType(Divider), findsOneWidget);
     });
 
@@ -88,7 +92,7 @@ void main() {
       for (final item in AppMenuItem.values) {
         expect(
           tester
-              .widget<ListTile>(find.byKey(Key('menu-item-${item.name}')))
+              .widget<AppMenuEntry>(find.byKey(Key('menu-item-${item.name}')))
               .selected,
           isFalse,
           reason: item.name,
@@ -102,7 +106,7 @@ void main() {
       for (final item in AppMenuItem.values) {
         expect(
           tester
-              .widget<ListTile>(find.byKey(Key('menu-item-${item.name}')))
+              .widget<AppMenuEntry>(find.byKey(Key('menu-item-${item.name}')))
               .selected,
           item == AppMenuItem.addPlaylist,
           reason: item.name,
@@ -125,35 +129,29 @@ void main() {
       expect(find.byType(Badge), findsNothing);
     });
 
-    testWidgets('selected tile has the purple chip and a purple outline', (
-      tester,
-    ) async {
+    testWidgets('the selected entry shows its filled icon', (tester) async {
       await _pumpMenu(tester, current: AppMenuItem.saved);
 
-      ShapeBorder shapeOf(String name) =>
-          tester.widget<ListTile>(find.byKey(Key('menu-item-$name'))).shape!;
-      Finder chipOf(String name) => find.descendant(
-        of: find.byKey(Key('menu-item-$name')),
-        matching: find.byType(DecoratedBox),
-      );
-
-      final selected = shapeOf('saved') as RoundedRectangleBorder;
-      expect(selected.side.color.a, greaterThan(0));
-      expect((shapeOf('home') as RoundedRectangleBorder).side, BorderSide.none);
-
-      // Selected entries swap the dark chip for the brand gradient and the
-      // outlined icon for the filled one.
-      final selectedChip =
-          tester.widget<DecoratedBox>(chipOf('saved').first).decoration
-              as BoxDecoration;
-      final idleChip =
-          tester.widget<DecoratedBox>(chipOf('home').first).decoration
-              as BoxDecoration;
-      expect(selectedChip.gradient, isNotNull);
-      expect(idleChip.gradient, isNull);
       expect(find.byIcon(AppMenuItem.saved.selectedIcon), findsOneWidget);
       expect(find.byIcon(AppMenuItem.saved.icon), findsNothing);
       expect(find.byIcon(AppMenuItem.home.icon), findsOneWidget);
+    });
+
+    testWidgets('says whether the sleep timer is on', (tester) async {
+      await _pumpMenu(tester);
+      final entry = find.byKey(const Key('menu-item-sleepTimer'));
+      Finder inside(Pattern text) =>
+          find.descendant(of: entry, matching: find.textContaining(text));
+      expect(inside('Off'), findsOneWidget);
+
+      final timer = ProviderScope.containerOf(
+        tester.element(entry),
+      ).read(sleepTimerProvider.notifier)..start(const Duration(minutes: 30));
+      await tester.pump();
+      expect(inside('until'), findsOneWidget);
+      expect(inside('Off'), findsNothing);
+      timer.cancel();
+      await tester.pump();
     });
 
     testWidgets('the header scrolls with the entries above the first one', (

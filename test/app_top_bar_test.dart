@@ -168,13 +168,13 @@ void main() {
       // Only `current` marks an entry: Settings and nothing else.
       expect(
         tester
-            .widget<ListTile>(find.byKey(const Key('menu-item-settings')))
+            .widget<AppMenuEntry>(find.byKey(const Key('menu-item-settings')))
             .selected,
         isTrue,
       );
       expect(
         tester
-            .widget<ListTile>(find.byKey(const Key('menu-item-home')))
+            .widget<AppMenuEntry>(find.byKey(const Key('menu-item-home')))
             .selected,
         isFalse,
       );
