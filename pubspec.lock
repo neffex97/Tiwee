@@ -61,10 +61,10 @@ packages:
     dependency: transitive
     description:
       name: better_player_android
-      sha256: "9e074251038a087c31683d371ee573c39f200d3e6f85454ea612320dba65688f"
+      sha256: ac9c8b35cd418bfcb2f6a4947ec7e0975fdf5efe2d29314daed7088df9777852
       url: "https://pub.dev"
     source: hosted
-    version: "1.14.0"
+    version: "1.14.1"
   better_player_ios:
     dependency: transitive
     description:
