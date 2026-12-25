@@ -149,7 +149,7 @@ flutter pub get
 flutter run
 ```
 
-The repository selects Flutter's beta channel through [FVM](https://fvm.app). If you use FVM, run `fvm install` first and put `fvm` in front of the `flutter` commands.
+The repository pins its Flutter version through [FVM](https://fvm.app). If you use FVM, run `fvm install` first and put `fvm` in front of the `flutter` commands.
 
 ## Contributing
 
