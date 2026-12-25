@@ -11,160 +11,8 @@ import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/core/utils/sleep_timer.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/presentation/screens/home/player.dart';
+import 'fake_player_platform.dart';
 import 'helpers.dart';
-
-class _FakeBetterPlayerPlatform extends BetterPlayerPlatform {
-  final Map<int, StreamController<VideoEvent>> _controllers = {};
-  final List<DataSource> dataSources = [];
-  final Set<String> failingSetupUris = {};
-  final Set<String> syncFailingSetupUris = {};
-  final Map<String, Completer<void>> pendingSetupCompleters = {};
-  final Map<int, int> disposeCountsByTexture = {};
-  final List<int> pausedTextureIds = [];
-  int _nextTextureId = 1;
-
-  int createCount = 0;
-  int playCount = 0;
-  int pauseCount = 0;
-  int disposeCount = 0;
-
-  @override
-  Future<int?> create({BufferingConfiguration? bufferingConfiguration}) async {
-    createCount++;
-    final id = _nextTextureId++;
-    _controllers[id] = StreamController<VideoEvent>.broadcast();
-    return id;
-  }
-
-  @override
-  Future<void> setDataSource(int? textureId, DataSource dataSource) async {
-    dataSources.add(dataSource);
-    final uri = dataSource.uri;
-    if (uri != null) {
-      final pending = pendingSetupCompleters.remove(uri);
-      if (pending != null) {
-        await pending.future;
-      }
-      if (syncFailingSetupUris.contains(uri)) {
-        if (textureId != null) {
-          emitError(
-            textureId,
-            PlatformException(
-              code: 'ERR',
-              message: 'sync setup failed for $uri',
-            ),
-          );
-        }
-        return;
-      }
-      if (failingSetupUris.contains(uri)) {
-        scheduleMicrotask(() {
-          if (textureId != null) {
-            emitError(
-              textureId,
-              PlatformException(code: 'ERR', message: 'setup failed for $uri'),
-            );
-          }
-        });
-      }
-    }
-  }
-
-  @override
-  Stream<VideoEvent> videoEventsFor(int? textureId) =>
-      _controllers[textureId]?.stream ?? const Stream.empty();
-
-  void emitInitialized(
-    int textureId, {
-    Duration duration = const Duration(seconds: 10),
-    Size size = const Size(1280, 720),
-  }) {
-    _controllers[textureId]?.add(
-      VideoEvent(
-        eventType: VideoEventType.initialized,
-        key: null,
-        duration: duration,
-        size: size,
-      ),
-    );
-  }
-
-  void emitError(int textureId, Object error) {
-    _controllers[textureId]?.addError(error);
-  }
-
-  @override
-  Future<void> setLooping(int? textureId, bool looping) async {}
-
-  @override
-  Future<void> play(int? textureId) async {
-    playCount++;
-  }
-
-  @override
-  Future<void> pause(int? textureId) async {
-    pauseCount++;
-    if (textureId != null) {
-      pausedTextureIds.add(textureId);
-    }
-  }
-
-  @override
-  Future<void> setVolume(int? textureId, double volume) async {}
-
-  @override
-  Future<void> setSpeed(int? textureId, double speed) async {}
-
-  @override
-  Future<void> seekTo(int? textureId, Duration? position) async {}
-
-  @override
-  Future<Duration> getPosition(int? textureId) async => Duration.zero;
-
-  @override
-  Future<DateTime?> getAbsolutePosition(int? textureId) async => null;
-
-  @override
-  Future<void> setTrackParameters(
-    int? textureId,
-    int? width,
-    int? height,
-    int? bitrate,
-  ) async {}
-
-  @override
-  Future<void> setAudioTrack(int? textureId, String? name, int? index) async {}
-
-  @override
-  Future<void> setTextTrack(int? textureId, String? name, int? index) async {}
-
-  @override
-  Future<void> setMixWithOthers(int? textureId, bool mixWithOthers) async {}
-
-  @override
-  Future<bool?> isPictureInPictureSupported(int? textureId) async => false;
-
-  @override
-  Future<void> dispose(int? textureId) async {
-    disposeCount++;
-    if (textureId != null) {
-      disposeCountsByTexture[textureId] =
-          (disposeCountsByTexture[textureId] ?? 0) + 1;
-    }
-    await _controllers.remove(textureId)?.close();
-  }
-
-  @override
-  Widget buildView(int? textureId) => const SizedBox();
-}
-
-_FakeBetterPlayerPlatform _registerFakePlayer() {
-  final previous = BetterPlayerPlatform.instance;
-  final fake = _FakeBetterPlayerPlatform();
-  BetterPlayerPlatform.instance = fake;
-  addTearDown(() => BetterPlayerPlatform.instance = previous);
-  return fake;
-}
 
 Future<void> _flushPlayerEngine(WidgetTester tester) async {
   for (var i = 0; i < 3; i++) {
@@ -235,7 +83,7 @@ void main() {
   testWidgets(
     'three duplicate exception events for source 0 call setDataSource for source 1 once, pass headers, and dispose old controller once',
     (tester) async {
-      final fake = _registerFakePlayer();
+      final fake = registerFakePlayer();
       final source1Setup = Completer<void>();
       fake.pendingSetupCompleters['https://example.com/backup.mp4'] =
           source1Setup;
@@ -293,7 +141,7 @@ void main() {
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       try {
-        final fake = _registerFakePlayer();
+        final fake = registerFakePlayer();
         const streams = [
           StreamEntity(url: 'rtsp://example.com/primary', title: 'Primary'),
           StreamEntity(
@@ -326,7 +174,7 @@ void main() {
   testWidgets(
     'advances to source 1 when fake emits synchronous error during source 0 setup',
     (tester) async {
-      final fake = _registerFakePlayer()
+      final fake = registerFakePlayer()
         ..syncFailingSetupUris.add('https://example.com/primary.mp4');
       await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
       await _flushPlayerEngine(tester);
@@ -350,7 +198,7 @@ void main() {
   testWidgets(
     'advances to source 2 without further input when source 1 fails during setup',
     (tester) async {
-      final fake = _registerFakePlayer()
+      final fake = registerFakePlayer()
         ..failingSetupUris.add('https://example.com/backup.mp4');
       await _pushPlayer(tester, title: 'News HD', streams: _threeStreams);
 
@@ -380,7 +228,7 @@ void main() {
   testWidgets(
     'shows offline message when last source fails and makes no further setDataSource calls',
     (tester) async {
-      final fake = _registerFakePlayer();
+      final fake = registerFakePlayer();
       await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
 
       fake.emitInitialized(1);
@@ -418,7 +266,7 @@ void main() {
   testWidgets(
     'error builder output of failed source 0 is absent after falling through to working source 1',
     (tester) async {
-      final fake = _registerFakePlayer();
+      final fake = registerFakePlayer();
       await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
 
       final controller0 = tester
@@ -463,7 +311,7 @@ void main() {
   testWidgets(
     'popping player disposes every created controller once and restores all preferred orientations',
     (tester) async {
-      final fake = _registerFakePlayer();
+      final fake = registerFakePlayer();
       final orientationCalls = <List<String>>[];
 
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -513,7 +361,7 @@ void main() {
   testWidgets(
     'sleepTimerExpiredProvider bump pauses the current controller and pops the player route',
     (tester) async {
-      final fake = _registerFakePlayer();
+      final fake = registerFakePlayer();
       await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
 
       fake.emitInitialized(1);
@@ -559,7 +407,7 @@ void main() {
         StreamEntity(url: secretUrl1, title: 'Backup'),
       ];
 
-      final fake = _registerFakePlayer();
+      final fake = registerFakePlayer();
       final capturedLogs = <String>[];
       final previousDebugPrint = debugPrint;
       debugPrint = (String? message, {int? wrapWidth}) {
@@ -646,7 +494,7 @@ void main() {
   testWidgets('controls show title and Live, and play/pause button works', (
     tester,
   ) async {
-    final fake = _registerFakePlayer();
+    final fake = registerFakePlayer();
     await _pushPlayer(tester, title: 'Live News', streams: _twoStreams);
     fake.emitInitialized(1);
     await _flushPlayerEngine(tester);
@@ -663,7 +511,7 @@ void main() {
   testWidgets(
     'sources sheet allows picking source 2 and creates second data source with second url',
     (tester) async {
-      final fake = _registerFakePlayer();
+      final fake = registerFakePlayer();
       await _pushPlayer(tester, title: 'Multi Source', streams: _twoStreams);
       fake.emitInitialized(1);
       await _flushPlayerEngine(tester);
@@ -683,7 +531,7 @@ void main() {
   testWidgets('controls fade out after 4 seconds and reappear on tap', (
     tester,
   ) async {
-    final fake = _registerFakePlayer();
+    final fake = registerFakePlayer();
     await _pushPlayer(tester, title: 'Fade Test', streams: _twoStreams);
     fake.emitInitialized(1);
     await _flushPlayerEngine(tester);
@@ -702,7 +550,7 @@ void main() {
   testWidgets(
     'initial auto-hide hides controls after 4 seconds without interaction',
     (tester) async {
-      final fake = _registerFakePlayer();
+      final fake = registerFakePlayer();
       await _pushPlayer(tester, title: 'AutoHide Test', streams: _twoStreams);
       fake.emitInitialized(1);
       await _flushPlayerEngine(tester);
@@ -718,7 +566,7 @@ void main() {
   testWidgets('single tap on hidden video reveals controls and stays visible', (
     tester,
   ) async {
-    final fake = _registerFakePlayer();
+    final fake = registerFakePlayer();
     await _pushPlayer(tester, title: 'Reveal Test', streams: _twoStreams);
     fake.emitInitialized(1);
     await _flushPlayerEngine(tester);
@@ -738,7 +586,7 @@ void main() {
   testWidgets(
     'remote sequence: arrowDown when hidden reveals controls, pauseCount unchanged, then enter pauses',
     (tester) async {
-      final fake = _registerFakePlayer();
+      final fake = registerFakePlayer();
       await _pushPlayer(tester, title: 'Remote Seq', streams: _twoStreams);
       fake.emitInitialized(1);
       await _flushPlayerEngine(tester);
@@ -763,7 +611,7 @@ void main() {
   testWidgets(
     'after switchSource to source 2, error emitted by fake platform on texture 1 does not skip or exhaust',
     (tester) async {
-      final fake = _registerFakePlayer();
+      final fake = registerFakePlayer();
       await _pushPlayer(tester, title: 'Switch Err', streams: _twoStreams);
       fake.emitInitialized(1);
       await _flushPlayerEngine(tester);
@@ -791,7 +639,7 @@ void main() {
   testWidgets('hide timer does not hide while source sheet is open', (
     tester,
   ) async {
-    final fake = _registerFakePlayer();
+    final fake = registerFakePlayer();
     await _pushPlayer(tester, title: 'Sheet Timer', streams: _twoStreams);
     fake.emitInitialized(1);
     await _flushPlayerEngine(tester);
@@ -809,7 +657,7 @@ void main() {
   testWidgets(
     'remote with select: play button has focus on entry, select pauses; after auto-hide, one select reveals, next selects',
     (tester) async {
-      final fake = _registerFakePlayer();
+      final fake = registerFakePlayer();
       await _pushPlayer(tester, title: 'Select Test', streams: _twoStreams);
       fake.emitInitialized(1);
       await _flushPlayerEngine(tester);
@@ -844,7 +692,7 @@ void main() {
   testWidgets(
     'manual failover: switch to source of 3-stream channel, make it fail, advances to source 3',
     (tester) async {
-      final fake = _registerFakePlayer();
+      final fake = registerFakePlayer();
       await _pushPlayer(tester, title: 'Manual Fail', streams: _threeStreams);
       fake.emitInitialized(1);
       await _flushPlayerEngine(tester);
@@ -869,7 +717,7 @@ void main() {
   testWidgets(
     'exhaustion while sheet open: open sheet on 2 streams, fail both, pick Source 1 in sheet restarts playback',
     (tester) async {
-      final fake = _registerFakePlayer();
+      final fake = registerFakePlayer();
       await _pushPlayer(tester, title: 'Exhaust Sheet', streams: _twoStreams);
       fake.emitInitialized(1);
       await _flushPlayerEngine(tester);
@@ -904,7 +752,7 @@ void main() {
   testWidgets(
     'single stream channel whose source failed shows controls and sources button; picking Source 1 retries',
     (tester) async {
-      final fake = _registerFakePlayer();
+      final fake = registerFakePlayer();
       await _pushPlayer(
         tester,
         title: 'Single Stream',
@@ -939,7 +787,7 @@ void main() {
   testWidgets(
     'the tap surface is a sibling above the video, never its parent',
     (tester) async {
-      final fake = _registerFakePlayer();
+      final fake = registerFakePlayer();
       await _pushPlayer(tester, title: 'Platform View', streams: _twoStreams);
       fake.emitInitialized(1);
       await _flushPlayerEngine(tester);
@@ -980,7 +828,7 @@ void main() {
         ),
       ];
 
-      final fake = _registerFakePlayer();
+      final fake = registerFakePlayer();
       await tester.pumpWidget(
         ProviderScope(
           overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
@@ -1037,7 +885,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await _flushPlayerEngine(tester);
 
-      final fake2 = _registerFakePlayer();
+      final fake2 = registerFakePlayer();
       await _pushPlayer(
         tester,
         title: 'No Pref',
