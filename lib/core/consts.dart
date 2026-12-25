@@ -4,17 +4,14 @@ const Color kBlackBg = Color(0xff1c1829);
 const Color kWhiteBg = Color(0xff262436);
 const Color kPurple = Color(0xff9c4af5);
 const Color kGray = Color(0xff262433);
+/// Backdrops for the category pages. A category without an entry has no backdrop.
 const Map<String, String> kCategoryType = {
-  'Animation':
-      'https://img.elo7.com.br/product/original/317F25D/adesivo-personalizado-para-parede-desenho-bob-esponja-series.jpg',
   'Auto':
       'https://images.unsplash.com/photo-1503376780353-7e6692767b70?ixlib=rb-1.2.1&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=crop&w=2070&q=80',
   'Business':
       'https://images.unsplash.com/photo-1600880292203-757bb62b4baf?ixlib=rb-1.2.1&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=crop&w=2070&q=80',
   'Classic':
       'https://images.unsplash.com/photo-1608144252993-f33f23e9df9a?ixlib=rb-1.2.1&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=crop&w=1502&q=80',
-  'Comedy':
-      'https://media.biobiochile.cl/wp-content/uploads/2021/04/happy_ending-e1618520426737.jpeg',
   'Cooking':
       'https://images.unsplash.com/photo-1466637574441-749b8f19452f?ixlib=rb-1.2.1&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=crop&w=1480&q=80',
   'Culture':

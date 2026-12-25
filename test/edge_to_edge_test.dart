@@ -201,7 +201,7 @@ void main() {
           child: MaterialApp(
             home: SortedByCategoryPage(
               categoryId: 'general',
-              categoryTitle: 'Animation',
+              categoryTitle: 'General',
               preloadedChannels: [fakeChannel('Alpha', 'US')],
             ),
           ),
