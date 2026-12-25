@@ -887,6 +887,36 @@ void main() {
     expect(fake.createCount, 1);
   });
 
+  testWidgets('the main button retries a channel whose sources all failed', (
+    tester,
+  ) async {
+    final fake = registerFakePlayer();
+    await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
+    for (var player = 1; player <= 2; player++) {
+      fake.emitError(
+        player,
+        PlatformException(code: 'ERR', message: 'offline'),
+      );
+      await _flushPlayerEngine(tester);
+    }
+    const offline = 'All 2 sources for this channel are offline.';
+    expect(find.text(offline), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byTooltip('Retry'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('player-play-pause')));
+    await _flushPlayerEngine(tester);
+
+    expect(find.text(offline), findsNothing);
+    expect(fake.dataSources, hasLength(3));
+    expect(fake.dataSources.last.uri, _twoStreams[0].url);
+
+    // Every source gets another chance, not only the first.
+    fake.emitError(3, PlatformException(code: 'ERR', message: 'offline'));
+    await _flushPlayerEngine(tester);
+    expect(fake.dataSources.last.uri, _twoStreams[1].url);
+  });
+
   testWidgets('gives a plain live stream a length', (tester) async {
     final fake = registerFakePlayer();
     await _pushPlayer(

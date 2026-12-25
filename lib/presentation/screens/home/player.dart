@@ -255,15 +255,10 @@ class _PlayerState extends ConsumerState<Player> {
     if (nextPos >= _order.length) {
       _hideTimer?.cancel();
       _steady?.cancel();
-      if (_inInitState) {
-        _exhausted = true;
-        _controlsVisible = true;
-      } else {
-        setState(() {
-          _exhausted = true;
-          _controlsVisible = true;
-        });
-      }
+      _exhausted = true;
+      _buffering = false;
+      _controlsVisible = true;
+      if (!_inInitState) setState(() {});
       return;
     }
 
@@ -335,7 +330,11 @@ class _PlayerState extends ConsumerState<Player> {
   }
 
   void _togglePlay() {
-    if (_exhausted || !_controller.isEngineReady) return;
+    if (_exhausted) {
+      _switchSource(_order.first);
+      return;
+    }
+    if (!_controller.isEngineReady) return;
     if (_controller.isPlaying() == true) {
       unawaited(_controller.pause());
     } else {

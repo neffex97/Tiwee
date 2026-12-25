@@ -34,6 +34,8 @@ class PlayerControls extends StatelessWidget {
   final bool muted;
   final int sourceIndex;
   final int sourceCount;
+
+  /// Every source has failed: the main button starts over.
   final bool canRetry;
   final List<int> qualityChoices;
   final int selectedQuality;
@@ -361,7 +363,13 @@ class PlayerControls extends StatelessWidget {
                           size: 36,
                           outlined: true,
                           focusNode: playFocusNode,
-                          icon: buffering
+                          icon: canRetry
+                              ? const Icon(
+                                  Icons.refresh_rounded,
+                                  color: Colors.white,
+                                  size: 20,
+                                )
+                              : buffering
                               ? const SizedBox(
                                   width: 16,
                                   height: 16,
@@ -377,7 +385,11 @@ class PlayerControls extends StatelessWidget {
                                   color: Colors.white,
                                   size: 20,
                                 ),
-                          tooltip: playing ? 'Pause' : 'Play',
+                          tooltip: canRetry
+                              ? 'Retry'
+                              : playing
+                              ? 'Pause'
+                              : 'Play',
                           key: const Key('player-play-pause'),
                           onPressed: onTogglePlay,
                         ),
