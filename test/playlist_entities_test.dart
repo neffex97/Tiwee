@@ -217,6 +217,36 @@ void main() {
   });
 
   group('channel id stability', () {
+    String idOf(String url) => entryToChannel(
+          'p1',
+          PlaylistEntry(name: 'News', url: url, kind: MediaKind.live),
+        ).id;
+
+    test('a new provider login keeps the id', () {
+      const pairs = {
+        'http://h:8080/live/ann/old/12.m3u8':
+            'http://h:8080/live/bob/n3w/12.m3u8',
+        'http://h/ann/old/12': 'http://h/bob/n3w/12',
+        'http://h/panel/live/ann/old/12.ts': 'http://h/panel/live/bob/n3w/12.ts',
+        'http://ann:old@h/news.m3u8': 'http://bob:n3w@h/news.m3u8',
+        'http://h/news.m3u8?token=1&expires=2':
+            'http://h/news.m3u8?token=8&expires=9',
+        'http://h/play?username=ann&password=old&id=5':
+            'http://h/play?username=bob&password=n3w&id=5',
+      };
+      pairs.forEach((before, after) => expect(idOf(after), idOf(before)));
+    });
+
+    test('channels that differ in more than the login keep their own ids', () {
+      const pairs = {
+        'http://h/live/ann/pw/12.ts': 'http://h/live/ann/pw/13.ts',
+        'http://h/play?token=1&id=5': 'http://h/play?token=1&id=6',
+        'http://h/news/hd/index.m3u8': 'http://h/news/sd/index.m3u8',
+        'http://a/news.m3u8': 'http://b/news.m3u8',
+      };
+      pairs.forEach((one, other) => expect(idOf(one), isNot(idOf(other))));
+    });
+
     test('rows differing in group keep their ids when reordered', () {
       const inNews = PlaylistEntry(
         name: 'Dup TV',

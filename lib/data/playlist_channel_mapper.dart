@@ -43,17 +43,46 @@ ChannelEntity entryToChannel(
   );
 }
 
-/// What makes two playlist rows the same channel: URL, name, group and the
-/// playback headers. Used both for channel ids and for numbering exact
+/// What makes two playlist rows the same channel: URL without the login, name,
+/// group and the playback headers. Used both for channel ids and for numbering exact
 /// duplicates, so a favourite keeps resolving to the same row when a provider
 /// reorders rows that differ in any of these.
 String playlistEntryIdentity(PlaylistEntry entry) => [
-      entry.url,
+      _withoutLogin(entry.url),
       entry.name,
       entry.group ?? '',
       entry.userAgent ?? '',
       entry.referrer ?? '',
     ].join('\u0000');
+
+final RegExp _userInfo = RegExp('^([^/?#]*//)[^/?#]*@');
+
+/// `/live/<user>/<password>/<number>`, or the same without `live` directly
+/// after the host: the addresses of Xtream servers.
+final RegExp _xtreamLogin = RegExp(
+  '^([^/?#]*//[^/?#]*/(?:(?:[^?#]*/)?live/)?)[^/?#]+/[^/?#]+/'
+  r'(?=\d+(?:\.\w+)?(?:$|[?#]))',
+);
+
+final RegExp _loginParameter = RegExp(
+  '([?&])(?:username|user|password|pass|token|auth|hash|signature|sig|'
+  'expires|expiry|exp)=[^&#]*',
+  caseSensitive: false,
+);
+
+/// [url] without the parts that change with the provider login, so that saved
+/// channels survive a new password or a renewed token.
+String _withoutLogin(String url) {
+  var result = url;
+  if (result.contains('@')) {
+    result = result.replaceFirstMapped(_userInfo, (match) => match[1]!);
+  }
+  result = result.replaceFirstMapped(_xtreamLogin, (match) => match[1]!);
+  if (result.contains('?')) {
+    result = result.replaceAllMapped(_loginParameter, (match) => match[1]!);
+  }
+  return result;
+}
 
 /// Whether [id] identifies a channel imported from a user playlist.
 bool isPlaylistChannelId(String id) => playlistIdOfChannel(id) != null;
