@@ -1,58 +1,146 @@
+<div align="center">
+
+<img src="assets/icons/Tiwee.png" width="110" alt="Tiwee logo">
+
 # Tiwee
 
-**Tiwee** is an IPTV player developed for Android and iOS devices using the Flutter framework. With Tiwee, you can watch channels from all over the world, filtering them by country or category.
+**Free, open source live TV for Android phones, tablets and Android TV.**<br>
+Watch thousands of public channels from around the world, or add your own playlist.
+
+[![Downloads](https://img.shields.io/github/downloads/neffex97/Tiwee/total?color=8A4DFF)](https://github.com/neffex97/Tiwee/releases)
+[![Stars](https://img.shields.io/github/stars/neffex97/Tiwee?color=8A4DFF)](https://github.com/neffex97/Tiwee)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-8A4DFF)](LICENSE.md)
+
+### [⬇️ Download the APK](https://github.com/neffex97/Tiwee/releases/latest/download/app-arm64-v8a-release.apk)
+
+[Other versions](#download) · [Features](#features) · [What's next](#whats-next) · [Support Tiwee](#support-tiwee)
+
+<img src="docs/images/live-tv.jpg" width="800" alt="Live TV in Tiwee: browsing channels by country">
+
+</div>
+
+## Download
+
+Not sure which file you need? Most phones from recent years use the first one. If it doesn't install, use Universal.
+
+| Your device | File |
+| --- | --- |
+| Most phones and tablets (64-bit ARM) | [**arm64-v8a**](https://github.com/neffex97/Tiwee/releases/latest/download/app-arm64-v8a-release.apk) |
+| Older phones and many TV boxes (32-bit ARM) | [armeabi-v7a](https://github.com/neffex97/Tiwee/releases/latest/download/app-armeabi-v7a-release.apk) |
+| Emulators and Intel devices | [x86_64](https://github.com/neffex97/Tiwee/releases/latest/download/app-x86_64-release.apk) |
+| Any of the above (larger file) | [Universal](https://github.com/neffex97/Tiwee/releases/latest/download/app-release.apk) |
+
+1. Download the file and open it.
+2. If Android asks, allow your browser or file manager to install apps.
+3. Open Tiwee, choose **Live Tv**, then a country and a channel. No account needed.
+
+Tiwee needs Android 7.0 or newer. There is no ready-made iPhone or iPad app yet, but you can [build it yourself](#build-from-source).
 
 ## Features
-- **Global Access**: Watch live TV channels from across the globe.
-- **Filter Options**: Easily filter channels by country or category.
-- **Modern UI**: A sleek, user-friendly interface inspired by contemporary design principles.
-- **Hub navigation**: Home is the hub: the channel cards plus shortcuts to All channels, Saved, Playlists, Add playlist and Settings (Saved and Playlists show their counts). The shortcuts are a column right of the cards in windows 600 px wide or more (tablets, desktop, TV and most phones held sideways), and a scrolling row above them in narrower windows (phones held upright). Other screens open on top of Home and Back returns to it; on Home, Back asks once more before exiting. There is no rail, bottom bar or side menu: a shared top bar (logo, page title, notifications bell and a round menu button; below 600 px it drops the Tiwee name and page actions such as Clear all become icon buttons, so the title fits) opens the app drawer (Home, Saved, Playlists, Add playlist, Parental control, Sleep timer, Settings) at every screen size. Choosing Home, Saved, Playlists or Settings there goes back to Home and opens that page; Back or a tap outside closes the drawer. Full keyboard / D-pad navigation throughout (arrows reach every card, shortcut and top-bar button).
-- **API Integration**: Utilizes the [IPTV-org API](https://github.com/iptv-org/api) for a vast and up-to-date selection of channels.
-- **Custom Playlists**: Add your own M3U/M3U8 playlists by URL or Xtream Codes server (with optional secure logins and custom User-Agent) and browse their live channels by group. Add one with Add playlist in the drawer or on Home and manage them under Playlists; each one gets its own card on the home screen.
-- **Video Playback**: Video playback uses [better_player](https://pub.dev/packages/better_player), which targets Android, iOS, macOS, Windows and web; Tiwee currently ships Android and iOS builds only.
 
-## Technology Stack
-- **Frontend**: Flutter
-- **Backend**: IPTV-org API
-## UI Inspiration
-Design inspired by: [Mohammad Reza Farahzad](https://dribbble.com/shots/14754204-IPTVify-App-Ui-Design)
+- 🌍 **Channels from around the world:** browse by country or category, or search them all.
+- 📺 **Your own playlists:** add an M3U/M3U8 link or an Xtream Codes login.
+- 🪟 **Multi-Screen:** watch two channels at once and choose which one you hear.
+- 🎚️ **Quality control:** choose the quality you prefer, or switch to another source when a channel has several.
+- ⭐ **Saved channels:** keep your favourites one tap away.
+- 🔒 **Parental control:** channels marked as adult are hidden by default, and a PIN can keep it that way. For your own playlists, turn on **Contains adult content** when you add them.
+- 🌙 **Sleep timer** and a built-in **speed test**.
+- 🎮 **Made for the remote too:** every screen can be used with a TV remote or a keyboard.
 
-## Video Demo
-[Watch the video demo](https://user-images.githubusercontent.com/32876834/186907325-03c3055b-5691-4af2-a8b7-f77dae5c699c.mp4)
+### Add your own playlist
 
-## Getting Started
-### Prerequisites
-- Flutter SDK (Flutter 3.47 or newer)
-- JDK 21 (required to build Android: better_player_android is compiled for Java 21)
-- Android Studio or Xcode
+1. Open the menu (the round button at the top right) and choose **Add playlist**.
+2. Choose **M3U URL** and paste your link, or choose **Xtream Codes** and enter the server address, username and password.
+3. Tap **Add**. Your playlist gets its own card on Home.
 
-### Installation
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/neffex97/tiwee.git
-   ```
-2. Navigate to the project directory:
-   ```bash
-   cd tiwee
-   ```
-3. Install dependencies:
-   ```bash
-   flutter pub get
-   ```
-4. Run the app:
-   ```bash
-   flutter run
-   ```
+If your provider's address starts with `http://` rather than `https://`, your login is sent without encryption.
 
-## Contribute
-We welcome contributions to enhance Tiwee. If you have ideas or improvements, feel free to fork the repository, make your changes, and submit a pull request. Your contributions are highly appreciated!
+## What's next
 
-## Screenshots
-![Screenshot 1](https://user-images.githubusercontent.com/32876834/153373110-119ef7bd-1bda-4aae-afaf-1f435d6f386b.jpg)
-![Screenshot 2](https://user-images.githubusercontent.com/32876834/153373189-b8a72ad2-ed9d-453a-b696-8480122b8f3f.jpg)
-![Screenshot 3](https://user-images.githubusercontent.com/32876834/153373193-075057b0-f999-4b5a-bf62-76f863568f6a.jpg)
-![Screenshot 4](https://user-images.githubusercontent.com/32876834/153373204-c698775f-346e-4224-9e12-c84a6217eff6.jpg)
-![Screenshot 5](https://user-images.githubusercontent.com/32876834/153373209-8b7517c3-15e6-4950-baba-306bace20138.jpg)
+| Feature | Status |
+| --- | --- |
+| **TV guide:** see what's on now and next, for playlists that include guide data | Planned |
+| **Movies and Series:** posters, seasons and episodes for Xtream Codes playlists | Planned |
+| **Playlist files:** import a playlist saved on your device | Under consideration |
 
+Missing something? [Open an issue](https://github.com/neffex97/Tiwee/issues) and say what you'd use it for.
 
+## Support Tiwee
 
+Tiwee is free, and built in spare time. If you enjoy it, a donation helps make time for the features above, plus testing and fixes. Any amount helps.
+
+**USDT or TRX** on Tron (TRC-20)
+
+```text
+TCBxg8LqP5ZRDNEpLFCQYN1uEAPWqUJYyP
+```
+
+**Bitcoin (BTC)** on Bitcoin
+
+```text
+bc1q6aguhud4fk89l7h0y05hg5hg76wwtu0vp3tzlh
+```
+
+**Ethereum (ETH)** on Ethereum
+
+```text
+0x30CeFc588EC6531FaFD28d1b7f3e5f0b8F16A79b
+```
+
+**BNB** on BNB Smart Chain (BEP-20)
+
+```text
+0x30CeFc588EC6531FaFD28d1b7f3e5f0b8F16A79b
+```
+
+**Solana (SOL)** on Solana
+
+```text
+5iUGWDHWspUBhKg6GgvBWnfz5BQre3xVg264bv7sGNpv
+```
+
+**Gram (GRAM, formerly Toncoin)** on TON
+
+```text
+UQBto-vmRkLg2LXmBkpziBLZNz5GjVeb3eqSURTx4UA3AKsS
+```
+
+> [!IMPORTANT]
+> Send each coin only on the network named above it. Crypto payments can't be reversed, so check the coin, the network and the whole address before you send. Only trust addresses shown at `github.com/neffex97/Tiwee`.
+
+Donations are gifts: they don't buy a feature or a release date.
+
+**No crypto? You can still help.** Star the repo ⭐, tell a friend, or [report a bug](https://github.com/neffex97/Tiwee/issues).
+
+## Common questions
+
+**A channel doesn't play.** Public streams go offline or get blocked in some countries. Try another source in the player if there is one, or another channel.
+
+**Does Tiwee provide the channels?** No. Tiwee is a player and doesn't host any video. The built-in list comes from the public [iptv-org](https://github.com/iptv-org/api) project, and your own playlists come from your provider.
+
+**Is it free?** Yes. The full source code is in this repository.
+
+## Build from source
+
+You need Flutter 3.47 or newer and JDK 17 for Android, or Xcode for iOS 15 and newer.
+
+```bash
+git clone https://github.com/neffex97/Tiwee.git
+cd Tiwee
+flutter pub get
+flutter run
+```
+
+The repository selects Flutter's beta channel through [FVM](https://fvm.app). If you use FVM, run `fvm install` first and put `fvm` in front of the `flutter` commands.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. For a bigger change, please open an issue first so we can agree on the approach. Run `flutter analyze` and `flutter test` before you send a pull request.
+
+## Credits and license
+
+- Channel data: [iptv-org](https://github.com/iptv-org/api)
+- Video playback: [better_player](https://pub.dev/packages/better_player)
+- Design inspiration: [IPTVify by Mohammad Reza Farahzad](https://dribbble.com/shots/14754204-IPTVify-App-Ui-Design)
+
+Tiwee is released under the [GNU General Public License v3.0](LICENSE.md).
