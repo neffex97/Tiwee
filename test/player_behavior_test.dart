@@ -806,6 +806,19 @@ void main() {
     },
   );
 
+  testWidgets('keeps the screen on until the player is closed', (tester) async {
+    registerFakePlayer();
+    final wakelock = recordWakelock(tester);
+    await _pushPlayer(tester, title: 'News HD', streams: _twoStreams);
+    expect(wakelock, [true]);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(Player), findsNothing);
+    expect(wakelock, [true, false]);
+  });
+
   testWidgets('gives a plain live stream a length', (tester) async {
     final fake = registerFakePlayer();
     await _pushPlayer(

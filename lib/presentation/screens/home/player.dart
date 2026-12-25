@@ -11,6 +11,7 @@ import 'package:tiwee/core/utils/stream_quality.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/gen/assets.gen.dart';
 import 'package:tiwee/presentation/screens/home/player_controls.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 /// Full screen player for a channel.
 ///
@@ -61,12 +62,21 @@ class _PlayerState extends ConsumerState<Player> {
     _pos = 0;
     unawaited(_startAttempt(_order[0]));
     _inInitState = false;
+    _keepAwake(true);
     _showControls();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _playFocus.requestFocus();
       }
     });
+  }
+
+  /// The player library only does this in its own full screen route, which the
+  /// app's controls never open. Without the plugin, carry on.
+  void _keepAwake(bool on) {
+    unawaited(
+      (on ? WakelockPlus.enable() : WakelockPlus.disable()).catchError((_) {}),
+    );
   }
 
   void _showControls() {
@@ -102,8 +112,6 @@ class _PlayerState extends ConsumerState<Player> {
     return PlayerConfiguration(
       autoPlay: true,
       fit: BoxFit.contain,
-      allowedScreenSleep: false,
-      autoDetectFullscreenDeviceOrientation: true,
       playerLogConfiguration: const PlayerLoggerConfiguration(
         logLevel: PlayerLogLevel.none,
       ),
@@ -320,6 +328,7 @@ class _PlayerState extends ConsumerState<Player> {
     _controller
       ..removeEventsListener(_controllerListener)
       ..dispose();
+    _keepAwake(false);
     // Fullscreen may have locked the device to landscape.
     SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     super.dispose();
