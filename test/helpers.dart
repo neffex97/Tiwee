@@ -110,6 +110,23 @@ List<MethodCall> recordPlatformCalls(WidgetTester tester) {
   return platformCalls;
 }
 
+/// Records every request to keep the screen on (true) or let it sleep (false)
+/// for the rest of the test.
+List<bool> recordWakelock(WidgetTester tester) {
+  const channel =
+      'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi'
+      '.toggle';
+  final requests = <bool>[];
+  final messenger = tester.binding.defaultBinaryMessenger
+    ..setMockMessageHandler(channel, (message) async {
+      // The message ends with its only field: 1 is true and 2 is false.
+      requests.add(message!.getUint8(message.lengthInBytes - 1) == 1);
+      return const StandardMessageCodec().encodeMessage(<Object?>[null]);
+    });
+  addTearDown(() => messenger.setMockMessageHandler(channel, null));
+  return requests;
+}
+
 /// A channel with one stream, for catalog fakes.
 ChannelEntity fakeChannel(String id, String country) => ChannelEntity(
       id: id,
