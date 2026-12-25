@@ -13,6 +13,7 @@ class PreferencesStore {
   PreferencesStore(this._prefs);
 
   static const String _favouritesKey = 'favourite_channel_ids';
+  static const String _recentsKey = 'recent_channel_ids';
   static const String _allowAdultKey = 'allow_adult_channels';
   static const String _parentalPinKey = 'parental_pin';
   static const String _themePaletteKey = 'theme_palette';
@@ -27,6 +28,13 @@ class PreferencesStore {
 
   Future<void> saveFavouriteIds(Iterable<String> ids) =>
       _prefs.setStringList(_favouritesKey, ids.toList());
+
+  /// Ids of the channels watched last, newest first.
+  List<String> recentChannelIds() =>
+      _prefs.getStringList(_recentsKey) ?? const [];
+
+  Future<void> saveRecentChannelIds(List<String> ids) =>
+      _prefs.setStringList(_recentsKey, ids);
 
   /// Whether channels flagged as adult are allowed into the catalog.
   ///

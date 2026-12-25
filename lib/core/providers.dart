@@ -299,15 +299,22 @@ final isFavouriteProvider = Provider.autoDispose.family<bool, String>(
       ref.watch(favouritesProvider.select((ids) => ids.contains(channelId))),
 );
 
-/// The saved channels, resolved against the catalog and cached playlists.
+/// The saved channels, oldest first.
+final favouriteChannelsProvider =
+    Provider.autoDispose<AsyncValue<List<ChannelEntity>>>(
+  (ref) => _resolveChannels(ref, ref.watch(favouritesProvider)),
+);
+
+/// The channels behind [ids], in that order, resolved against the catalog and
+/// cached playlists.
 ///
 /// Ids that no longer exist upstream, or belong to hidden/failed playlists,
 /// are skipped rather than shown as blanks.
-final favouriteChannelsProvider =
-    Provider.autoDispose<AsyncValue<List<ChannelEntity>>>((ref) {
-  final ids = ref.watch(favouritesProvider);
-
-  // With nothing saved there is nothing to resolve, so don't make the empty
+AsyncValue<List<ChannelEntity>> _resolveChannels(
+  Ref ref,
+  Iterable<String> ids,
+) {
+  // With no ids there is nothing to resolve, so don't make the empty
   // state wait on (or fail with) a catalog load.
   if (ids.isEmpty) return const AsyncData(<ChannelEntity>[]);
 
@@ -371,7 +378,49 @@ final favouriteChannelsProvider =
   }
 
   return AsyncData<List<ChannelEntity>>(resolved);
-});
+}
+
+// ============================================================================
+// Recently watched
+// ============================================================================
+
+/// How many watched channels are remembered.
+const int kMaxRecentChannels = 20;
+
+/// Ids of the channels watched last, newest first. Kept on the device only.
+class RecentChannelIdsNotifier extends Notifier<List<String>> {
+  @override
+  List<String> build() => ref.watch(preferencesStoreProvider).recentChannelIds();
+
+  /// Puts [channelId] at the front.
+  void add(String channelId) => _save(
+        [channelId, ...state.where((id) => id != channelId)]
+            .take(kMaxRecentChannels)
+            .toList(),
+      );
+
+  /// Forgets every id matching [test].
+  void removeWhere(bool Function(String id) test) =>
+      _save(state.where((id) => !test(id)).toList());
+
+  void clear() => _save(const []);
+
+  void _save(List<String> ids) {
+    state = ids;
+    ref.read(preferencesStoreProvider).saveRecentChannelIds(ids).ignore();
+  }
+}
+
+final recentChannelIdsProvider =
+    NotifierProvider<RecentChannelIdsNotifier, List<String>>(
+  RecentChannelIdsNotifier.new,
+);
+
+/// The channels watched last, newest first.
+final recentChannelsProvider =
+    Provider.autoDispose<AsyncValue<List<ChannelEntity>>>(
+  (ref) => _resolveChannels(ref, ref.watch(recentChannelIdsProvider)),
+);
 
 // ============================================================================
 // Custom Playlists
@@ -453,9 +502,10 @@ class PlaylistsNotifier extends Notifier<List<Playlist>> {
       credentialDeleteError = error;
     }
     state = repository.playlists();
-    ref.read(favouritesProvider.notifier).removeWhere(
-          (channelId) => playlistIdOfChannel(channelId) == id,
-        );
+    bool isFromPlaylist(String channelId) =>
+        playlistIdOfChannel(channelId) == id;
+    ref.read(favouritesProvider.notifier).removeWhere(isFromPlaylist);
+    ref.read(recentChannelIdsProvider.notifier).removeWhere(isFromPlaylist);
     // Use container.invalidate because playlistChannelsProvider watches
     // visiblePlaylistsProvider (downstream of playlistsProvider), so
     // ref.invalidate would trigger Riverpod 3's dependency-cycle guard.
@@ -563,7 +613,7 @@ final playlistChannelsProvider =
   retry: (_, _) => null,
 );
 
-/// Cache-only live channels of a playlist, used exclusively by favourites.
+/// Cache-only live channels of a playlist, for the saved and recent lists.
 final cachedPlaylistChannelsProvider =
     FutureProvider.autoDispose.family<List<ChannelEntity>, String>(
   (ref, playlistId) {

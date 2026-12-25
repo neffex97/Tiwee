@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tiwee/core/consts.dart';
+import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/core/utils/sleep_timer.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/presentation/screens/multi_screen/channel_picker.dart';
@@ -119,6 +120,7 @@ class _MultiScreenPageState extends ConsumerState<MultiScreenPage> {
     final channel = await showChannelPicker(context);
     _busy = false;
     if (channel == null || !mounted || _expired) return;
+    ref.read(recentChannelIdsProvider.notifier).add(channel.id);
     setState(() {
       _panes[index]
         ..channel = channel

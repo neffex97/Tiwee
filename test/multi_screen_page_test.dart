@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/core/utils/sleep_timer.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/presentation/screens/home/player.dart';
@@ -193,6 +194,15 @@ void main() {
 
     expect(find.byType(Player), findsNothing);
     expect(wakelock.last, isTrue);
+  });
+
+  testWidgets('chosen channels count as watched', (tester) async {
+    await _openPlayingTwo(tester);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MultiScreenPage)),
+    );
+    expect(container.read(recentChannelIdsProvider), ['Bravo', 'Alpha']);
   });
 
   testWidgets('swap replaces the channel', (tester) async {

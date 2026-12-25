@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
 import 'package:tiwee/presentation/screens/home/all_channels_page.dart';
+import 'package:tiwee/presentation/screens/home/recent_channels_page.dart';
 import 'package:tiwee/presentation/screens/multi_screen/multi_screen_page.dart';
 import 'package:tiwee/presentation/shell/app_menu.dart';
 import 'package:tiwee/presentation/widgets/focusable_tile.dart';
@@ -20,9 +21,10 @@ const double kHomeShortcutsColumnWidth = 130;
 const double kHomeShortcutsWideColumnWidth = 158;
 const double kHomeShortcutsWideFrom = 660;
 
-/// The hub's quick links, as in the design: Multi-Screen, All channels and
-/// Settings, keyed `home-shortcut-<multi|all|settings>`. Saved, Playlists and
-/// Add playlist are in the drawer.
+/// The hub's quick links: Multi-Screen, All channels and Settings from the
+/// design, with Saved and Recent before Settings, keyed
+/// `home-shortcut-<multi|all|saved|recent|settings>`. Playlists and Add
+/// playlist are in the drawer.
 ///
 /// [Axis.vertical] is the column right of the card grid on wide windows,
 /// [Axis.horizontal] the row of chips above it on phones; both scroll when
@@ -52,6 +54,21 @@ class HomeShortcuts extends ConsumerWidget {
         glyph: _iconGlyph(Icons.play_circle_filled_rounded),
         onTap: () => Navigator.of(context).push<void>(
           MaterialPageRoute<void>(builder: (_) => const AllChannelsPage()),
+        ),
+      ),
+      _Shortcut(
+        name: 'saved',
+        label: AppMenuItem.saved.label,
+        glyph: _iconGlyph(Icons.star_rounded),
+        // The same as the drawer's Saved entry.
+        onTap: () => openMenuItem(context, ref, AppMenuItem.saved),
+      ),
+      _Shortcut(
+        name: 'recent',
+        label: 'Recent',
+        glyph: _iconGlyph(Icons.history_rounded),
+        onTap: () => Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(builder: (_) => const RecentChannelsPage()),
         ),
       ),
       _Shortcut(

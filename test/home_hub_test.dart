@@ -16,6 +16,7 @@ import 'package:tiwee/presentation/screens/home/home_page.dart';
 import 'package:tiwee/presentation/screens/home/home_shortcuts.dart';
 import 'package:tiwee/presentation/screens/home/menu.dart';
 import 'package:tiwee/presentation/screens/home/playlists_page.dart';
+import 'package:tiwee/presentation/screens/home/recent_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/saved_channels_page.dart';
 import 'package:tiwee/presentation/screens/home/setting.dart';
 import 'package:tiwee/presentation/screens/multi_screen/multi_screen_page.dart';
@@ -38,7 +39,13 @@ const Size _tv = Size(1280, 720);
 
 const String _exitHint = 'Press back again to exit Tiwee.';
 
-const List<String> _shortcutNames = ['multi', 'all', 'settings'];
+const List<String> _shortcutNames = [
+  'multi',
+  'all',
+  'saved',
+  'recent',
+  'settings',
+];
 
 const Key _menuButton = Key('top-bar-menu');
 const Key _bell = Key('top-bar-bell');
@@ -534,6 +541,7 @@ void main() {
       'multi': find.byType(MultiScreenPage),
       'all': find.byType(AllChannelsPage),
       'saved': find.byType(SavedChannelsPage),
+      'recent': find.byType(RecentChannelsPage),
       'playlists': find.byType(PlaylistsPage),
       'settings': find.byType(SettingsPage),
     };
@@ -565,6 +573,35 @@ void main() {
         );
       }
     }
+
+    testWidgets('Saved opens the same page as the drawer', (tester) async {
+      await _pumpHome(tester, size: _landscape);
+      await tester.tap(_shortcut('saved'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SavedChannelsPage), findsOneWidget);
+    });
+
+    testWidgets('all fit an iPhone in landscape without scrolling', (
+      tester,
+    ) async {
+      // Room for the notch at both sides and the home bar below.
+      tester.view.padding = const FakeViewPadding(
+        left: 62,
+        right: 62,
+        bottom: 21,
+      );
+      addTearDown(tester.view.resetPadding);
+      await _pumpHome(tester, size: _landscape);
+
+      final column = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byType(HomeShortcuts),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(column.position.maxScrollExtent, 0);
+    });
 
     testWidgets('Add playlist opens the add dialog over Home', (tester) async {
       final observer = await _pumpHome(tester);
