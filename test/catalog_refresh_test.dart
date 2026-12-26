@@ -7,6 +7,7 @@ import 'package:lottie/lottie.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/domain/entities/category_entity.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
+import 'package:tiwee/domain/entities/country_entity.dart';
 import 'package:tiwee/domain/repositories/i_channel_repository.dart';
 import 'package:tiwee/presentation/screens/home/menu.dart';
 
@@ -62,13 +63,27 @@ class _Categories implements ICategoryRepository {
   }
 }
 
+class _Countries extends FakeCountryRepository {
+  bool failLoad = false;
+  int loads = 0;
+
+  @override
+  Future<List<CountryEntity>> getCountries() async {
+    loads++;
+    if (failLoad) throw Exception('offline');
+    return super.getCountries();
+  }
+}
+
 void main() {
+  late _Countries countries;
   late ProviderContainer container;
   late _Channels channels;
   late _Categories categories;
   late CatalogRefresher refresher;
 
   setUp(() async {
+    countries = _Countries();
     channels = _Channels();
     categories = _Categories();
     container = ProviderContainer.test(
@@ -76,7 +91,7 @@ void main() {
         sharedPreferencesProvider.overrideWithValue(await mockPreferences()),
         channelRepositoryProvider.overrideWithValue(channels),
         categoryRepositoryProvider.overrideWithValue(categories),
-        countryRepositoryProvider.overrideWithValue(FakeCountryRepository()),
+        countryRepositoryProvider.overrideWithValue(countries),
       ],
     );
     refresher = container.read(catalogRefresherProvider);
@@ -157,6 +172,22 @@ void main() {
     expect(channels.refreshes, isEmpty);
   });
 
+  testWidgets('only a failed preload is retried on first use', (tester) async {
+    countries.failLoad = true;
+    channels.failLoad = true;
+    await pumpHome(tester);
+    await refresher.refreshStale();
+    await tester.pump();
+    expect(countries.loads, 1);
+    expect(channels.loads, 1);
+    expect(find.text('Try again'), findsOneWidget);
+
+    countries.failLoad = false;
+    final loaded = await container.read(countriesProvider.future);
+    expect(loaded.single.code, 'US');
+    expect(countries.loads, 2);
+  });
+
   test('retry skips lists no page has requested', () async {
     channels.failLoad = true;
     await expectLater(
@@ -203,8 +234,8 @@ void main() {
   });
 
   test('parental filtering still reacts after a background refresh', () async {
-    final settings = container.read(parentalSettingsProvider.notifier);
-    settings.setAllowAdultChannels(allow: true);
+    final settings = container.read(parentalSettingsProvider.notifier)
+      ..setAllowAdultChannels(allow: true);
     await container.read(channelsProvider.future);
     channels
       ..needsRefresh = true

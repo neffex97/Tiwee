@@ -779,6 +779,7 @@ class CatalogRefresher {
       case _CatalogUpdate.retry:
         if (!_ref.exists(provider) || !_ref.read(provider).hasError) return;
       case _CatalogUpdate.stale:
+        final existed = _ref.exists(provider);
         try {
           await _ref.read(provider.future);
           final source = _ref.read(repository);
@@ -786,6 +787,8 @@ class CatalogRefresher {
           await source.refresh(reuseRecent: true);
           _ref.invalidate(provider);
         } catch (error) {
+          // Let the first page to request a failed preload try again.
+          if (!existed) _ref.invalidate(provider);
           debugPrint('Tiwee: background refresh failed ($error)');
         }
         return;

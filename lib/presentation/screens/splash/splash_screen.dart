@@ -6,10 +6,6 @@ import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/gen/assets.gen.dart';
 import 'package:tiwee/presentation/screens/home/home_page.dart';
 
-/// Minimum time the splash animation stays on screen, so a warm start does not
-/// flash past.
-const Duration _kMinimumSplashDuration = Duration(milliseconds: 1200);
-
 /// Upper bound on how long the splash waits for data. After this the menu
 /// takes over and shows its own loading state, so a slow network can never
 /// leave the user staring at the splash.
@@ -32,27 +28,28 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   }
 
   Future<void> _prepare() async {
-    final minimumDelay = Future<void>.delayed(_kMinimumSplashDuration);
-
     try {
       await Future.wait([
         ref.read(channelsProvider.future),
         ref.read(categoriesProvider.future),
-      ]).timeout(_kMaximumSplashDuration);
+      ], eagerError: true).timeout(_kMaximumSplashDuration);
     } catch (error) {
       // Failures and timeouts both fall through: the menu renders the loading
       // or error state, with a retry, from the same providers.
       debugPrint('Tiwee: catalog not ready when leaving splash ($error)');
     }
 
-    await minimumDelay;
+    // A warm catalog can be ready before the first frame finishes.
+    await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
 
+    final refresher = ref.read(catalogRefresherProvider);
     unawaited(
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(builder: (context) => const HomePage()),
       ),
     );
+    unawaited(refresher.refreshStale());
   }
 
   @override
@@ -65,9 +62,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Assets.animation.splashLoading.lottie(width: width / 4),
-            const SizedBox(
-              height: 20,
-            ),
+            const SizedBox(height: 20),
             const Text(
               'hmm its time to TV show 😜',
               style: TextStyle(fontSize: 20, color: Colors.white70),
