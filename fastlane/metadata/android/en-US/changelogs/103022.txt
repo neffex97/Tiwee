@@ -1,0 +1,4 @@
+* Your saved channels stay when a refresh fails or you are offline
+* The app opens faster, also when the saved list is old
+* Channels show even when their logos cannot be loaded
+* Channel initials while a logo loads, and a dark launch screen
