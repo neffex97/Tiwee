@@ -3,11 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:tiwee/core/theme/app_colors.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 
-/// Channel artwork with graceful fallbacks.
-///
-/// Roughly a third of channels have no usable logo, and the API also serves
-/// dead image links. Instead of the raw exception text the grids used to show,
-/// those cases render the channel's initials.
+/// Shows the channel's initials while its logo loads or is unavailable.
 class ChannelLogo extends StatelessWidget {
   const ChannelLogo({
     required this.channel,
@@ -37,33 +33,19 @@ class ChannelLogo extends StatelessWidget {
         // Logos ship at up to ~1000px but never render larger than a grid
         // tile; capping the decode keeps large grids off the memory ceiling.
         memCacheWidth: 320,
-        placeholder: (context, _) => _Placeholder(borderRadius: radius),
+        placeholder: (context, _) =>
+            _Fallback(name: channel.name, borderRadius: radius),
         errorWidget: (context, _, _) =>
             _Fallback(name: channel.name, borderRadius: radius),
         imageBuilder: (context, imageProvider) => Container(
           padding: EdgeInsets.all(padding),
-          decoration:
-              BoxDecoration(color: context.colors.card, borderRadius: radius),
+          decoration: BoxDecoration(
+            color: context.colors.card,
+            borderRadius: radius,
+          ),
           child: Image(image: imageProvider, fit: BoxFit.contain),
         ),
       ),
-    );
-  }
-}
-
-class _Placeholder extends StatelessWidget {
-  const _Placeholder({required this.borderRadius});
-
-  final BorderRadius borderRadius;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: context.colors.card,
-        borderRadius: borderRadius,
-      ),
-      child: const SizedBox.expand(),
     );
   }
 }

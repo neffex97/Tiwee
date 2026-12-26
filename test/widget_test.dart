@@ -1,7 +1,11 @@
+import 'dart:async';
+
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tiwee/data/datasources/iptv_remote_data_source.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
+import 'package:tiwee/presentation/widgets/channel_logo.dart';
 import 'package:tiwee/presentation/widgets/error_view.dart';
 import 'package:tiwee/presentation/widgets/tv_card.dart';
 
@@ -20,6 +24,24 @@ const ChannelEntity _channelWithoutLogo = ChannelEntity(
 );
 
 void main() {
+  testWidgets('ChannelLogo shows initials while loading', (tester) async {
+    const url = 'https://example.com/alpha.png';
+    const image = ResizeImage(CachedNetworkImageProvider(url), width: 320);
+    final key = await image.obtainKey(ImageConfiguration.empty);
+    final pending = Completer<ImageInfo>();
+    imageCache.putIfAbsent(
+      key,
+      () => OneFrameImageStreamCompleter(pending.future),
+    );
+    addTearDown(() => imageCache.evict(key));
+
+    await pumpApp(
+      tester,
+      ChannelLogo(channel: _channelWithoutLogo.copyWith(logo: url)),
+    );
+    expect(find.text('AT'), findsOneWidget);
+  });
+
   group('TvCard', () {
     testWidgets('shows the channel name and its best quality', (tester) async {
       await pumpApp(tester, const SizedBox(width: 200, height: 200, child: TvCard(channel: _channelWithoutLogo)));
