@@ -25,17 +25,24 @@ class ApiException implements Exception {
 class IptvRemoteDataSource {
   IptvRemoteDataSource({
     Dio? dio,
+    this.retryDelays = const [
+      Duration(milliseconds: 500),
+      Duration(milliseconds: 1500),
+    ],
+    this.retryBudget = const Duration(seconds: 3),
     this.baseUrl = 'https://iptv-org.github.io/api',
   }) : _dio =
            dio ??
            Dio(
              BaseOptions(
                connectTimeout: const Duration(seconds: 20),
-               receiveTimeout: const Duration(seconds: 60),
+               receiveTimeout: const Duration(seconds: 20),
              ),
            );
 
   final Dio _dio;
+  final List<Duration> retryDelays;
+  final Duration retryBudget;
   final String baseUrl;
 
   Future<Uint8List> getChannelsBytes() => _getBytes('channels.json');
@@ -48,12 +55,30 @@ class IptvRemoteDataSource {
 
   Future<String> getCountriesJson() => _getString('countries.json');
 
+  Future<Response<T>> _get<T>(String path, ResponseType type) async {
+    final watch = Stopwatch()..start();
+    for (var attempt = 0; ; attempt++) {
+      try {
+        return await _dio.get<T>(
+          '$baseUrl/$path',
+          options: Options(responseType: type),
+        );
+      } on DioException catch (error) {
+        if (error.type == DioExceptionType.badResponse ||
+            error.type == DioExceptionType.cancel ||
+            error.type == DioExceptionType.badCertificate ||
+            attempt >= retryDelays.length ||
+            watch.elapsed + retryDelays[attempt] > retryBudget) {
+          rethrow;
+        }
+        await Future<void>.delayed(retryDelays[attempt]);
+      }
+    }
+  }
+
   Future<Uint8List> _getBytes(String path) async {
     try {
-      final response = await _dio.get<List<int>>(
-        '$baseUrl/$path',
-        options: Options(responseType: ResponseType.bytes),
-      );
+      final response = await _get<List<int>>(path, ResponseType.bytes);
 
       final data = response.data;
       if (data == null || data.isEmpty) {
@@ -68,10 +93,7 @@ class IptvRemoteDataSource {
 
   Future<String> _getString(String path) async {
     try {
-      final response = await _dio.get<String>(
-        '$baseUrl/$path',
-        options: Options(responseType: ResponseType.plain),
-      );
+      final response = await _get<String>(path, ResponseType.plain);
 
       final data = response.data;
       if (data == null || data.isEmpty) {

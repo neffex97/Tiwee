@@ -9,15 +9,29 @@ import 'package:tiwee/domain/entities/channel_entity.dart';
 /// changes so stale files are discarded instead of mis-parsed.
 const int kCatalogCacheVersion = 1;
 
+/// Identifies the file that must be downloaded again.
+class MalformedPayloadException implements Exception {
+  MalformedPayloadException(this.name);
+
+  final String name;
+}
+
 /// The result of merging the three catalog endpoints.
 ///
 /// Carries both the domain objects and the payload to persist, so the caller
 /// can write the cache without re-encoding on the UI isolate.
 class AssembledCatalog {
-  const AssembledCatalog({required this.channels, required this.cachePayload});
+  const AssembledCatalog({
+    required this.channels,
+    required this.cachePayload,
+    required this.hasLogos,
+  });
 
   final List<ChannelEntity> channels;
   final String cachePayload;
+
+  /// Whether this download supplied a readable logo list.
+  final bool hasLogos;
 }
 
 /// Merges `channels.json`, `streams.json` and `logos.json` into playable
@@ -29,21 +43,26 @@ class AssembledCatalog {
 Future<AssembledCatalog> assembleCatalogInBackground({
   required Uint8List channelsJson,
   required Uint8List streamsJson,
-  required Uint8List logosJson,
+  required Uint8List? logosJson,
+  Map<String, String> knownLogos = const {},
 }) {
   final channels = TransferableTypedData.fromList([channelsJson]);
   final streams = TransferableTypedData.fromList([streamsJson]);
-  final logos = TransferableTypedData.fromList([logosJson]);
+  final logos = logosJson == null
+      ? null
+      : TransferableTypedData.fromList([logosJson]);
 
   return Isolate.run(() {
-    final merged = assembleCatalog(
-      channelsJson: _materialize(channels),
-      streamsJson: _materialize(streams),
-      logosJson: _materialize(logos),
+    final merged = _assemble(
+      () => _materialize(channels),
+      () => _materialize(streams),
+      logos == null ? null : () => _materialize(logos),
+      knownLogos,
     );
     return AssembledCatalog(
-      channels: merged,
-      cachePayload: encodeCatalog(merged),
+      channels: merged.channels,
+      cachePayload: encodeCatalog(merged.channels),
+      hasLogos: merged.hasLogos,
     );
   });
 }
@@ -64,12 +83,62 @@ String _materialize(TransferableTypedData data) =>
 List<ChannelEntity> assembleCatalog({
   required String channelsJson,
   required String streamsJson,
-  required String logosJson,
+  required String? logosJson,
+  Map<String, String> knownLogos = const {},
 }) {
-  final streamsByChannel = _streamsByChannel(streamsJson);
-  final logosByChannel = _logosByChannel(logosJson);
+  return _assemble(
+    () => channelsJson,
+    () => streamsJson,
+    logosJson == null ? null : () => logosJson,
+    knownLogos,
+  ).channels;
+}
 
+// Decode inside the same error boundary as parsing, including invalid UTF-8.
+T _readPayload<T>(String name, T Function() read) {
+  try {
+    return read();
+  } catch (error) {
+    if (error is FormatException || error is TypeError) {
+      throw MalformedPayloadException(name);
+    }
+    rethrow;
+  }
+}
+
+({List<ChannelEntity> channels, bool hasLogos}) _assemble(
+  String Function() channelsJson,
+  String Function() streamsJson,
+  String Function()? logosJson,
+  Map<String, String> knownLogos,
+) {
+  final streams = _readPayload(
+    'streams',
+    () => _streamsByChannel(streamsJson()),
+  );
+  Map<String, String>? logos;
+  if (logosJson != null) {
+    try {
+      logos = _readPayload('logos', () => _logosByChannel(logosJson()));
+    } on MalformedPayloadException {
+      // Keep any previously saved artwork.
+    }
+  }
+
+  final channels = _readPayload(
+    'channels',
+    () => _playableChannels(channelsJson(), streams, logos ?? knownLogos),
+  );
+  return (channels: channels, hasLogos: logos != null);
+}
+
+List<ChannelEntity> _playableChannels(
+  String channelsJson,
+  Map<String, List<StreamEntity>> streamsByChannel,
+  Map<String, String> logosByChannel,
+) {
   final rawChannels = jsonDecode(channelsJson) as List<dynamic>;
+  if (rawChannels.isEmpty) throw MalformedPayloadException('channels');
 
   final catalog = <ChannelEntity>[];
   for (final entry in rawChannels) {
@@ -95,6 +164,7 @@ List<ChannelEntity> assembleCatalog({
 /// Groups streams by channel id, best quality first.
 Map<String, List<StreamEntity>> _streamsByChannel(String streamsJson) {
   final raw = jsonDecode(streamsJson) as List<dynamic>;
+  if (raw.isEmpty) throw MalformedPayloadException('streams');
   final grouped = <String, List<StreamEntity>>{};
 
   for (final entry in raw) {

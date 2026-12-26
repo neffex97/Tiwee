@@ -108,7 +108,10 @@ class _MenuChannelRepository implements IChannelRepository {
   Future<ChannelEntity?> getChannelById(String channelId) async => null;
 
   @override
-  Future<void> refresh() async {}
+  bool get needsRefresh => false;
+
+  @override
+  Future<void> refresh({bool reuseRecent = false}) async {}
 }
 
 class _MenuCategoryRepository implements ICategoryRepository {
@@ -121,7 +124,10 @@ class _MenuCategoryRepository implements ICategoryRepository {
   Future<CategoryEntity?> getCategoryById(String categoryId) async => null;
 
   @override
-  Future<void> refresh() async {}
+  bool get needsRefresh => false;
+
+  @override
+  Future<void> refresh({bool reuseRecent = false}) async {}
 }
 
 class _PendingChannelRepository implements IChannelRepository {
@@ -144,7 +150,10 @@ class _PendingChannelRepository implements IChannelRepository {
   Future<ChannelEntity?> getChannelById(String channelId) async => null;
 
   @override
-  Future<void> refresh() async {}
+  bool get needsRefresh => false;
+
+  @override
+  Future<void> refresh({bool reuseRecent = false}) async {}
 }
 
 class _FailingChannelRepository implements IChannelRepository {
@@ -165,7 +174,10 @@ class _FailingChannelRepository implements IChannelRepository {
   Future<ChannelEntity?> getChannelById(String channelId) async => null;
 
   @override
-  Future<void> refresh() async {}
+  bool get needsRefresh => false;
+
+  @override
+  Future<void> refresh({bool reuseRecent = false}) async {}
 }
 
 void main() {

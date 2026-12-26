@@ -140,6 +140,37 @@ void main() {
   });
 
   group('assembleCatalogInBackground', () {
+    test('uses known artwork for missing or unreadable logos', () async {
+      for (final logos in [null, _bytes('[1]'), Uint8List.fromList([255])]) {
+        final assembled = await assembleCatalogInBackground(
+          channelsJson: _bytes(_channelsJson),
+          streamsJson: _bytes(_streamsJson),
+          logosJson: logos,
+          knownLogos: const {'Alpha.us': 'saved'},
+        );
+
+        expect(assembled.hasLogos, isFalse);
+        expect(assembled.channels.first.logo, 'saved');
+      }
+    });
+
+    test('identifies bad required files across isolates', () async {
+      for (final name in ['channels', 'streams']) {
+        for (final bad in [_bytes('[]'), _bytes('[1]'), Uint8List.fromList([255])]) {
+          await expectLater(
+            assembleCatalogInBackground(
+              channelsJson: name == 'channels' ? bad : _bytes(_channelsJson),
+              streamsJson: name == 'streams' ? bad : _bytes(_streamsJson),
+              logosJson: null,
+            ),
+            throwsA(
+              isA<MalformedPayloadException>().having((e) => e.name, 'file', name),
+            ),
+          );
+        }
+      }
+    });
+
     test('produces the same catalog off the UI isolate', () async {
       final assembled = await assembleCatalogInBackground(
         channelsJson: _bytes(_channelsJson),
@@ -147,6 +178,7 @@ void main() {
         logosJson: _bytes(_logosJson),
       );
 
+      expect(assembled.hasLogos, isTrue);
       expect(assembled.channels, _assemble());
       expect(decodeCatalog(assembled.cachePayload), _assemble());
     });

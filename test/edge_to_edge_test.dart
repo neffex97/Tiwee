@@ -35,7 +35,10 @@ class _ChannelRepository implements IChannelRepository {
   Future<ChannelEntity?> getChannelById(String channelId) async => null;
 
   @override
-  Future<void> refresh() async {}
+  bool get needsRefresh => false;
+
+  @override
+  Future<void> refresh({bool reuseRecent = false}) async {}
 }
 
 class _CountryRepository implements ICountryRepository {
@@ -48,7 +51,10 @@ class _CountryRepository implements ICountryRepository {
   Future<CountryEntity?> getCountryByCode(String countryCode) async => null;
 
   @override
-  Future<void> refresh() async {}
+  bool get needsRefresh => false;
+
+  @override
+  Future<void> refresh({bool reuseRecent = false}) async {}
 }
 
 class _CategoryRepository implements ICategoryRepository {
@@ -61,7 +67,10 @@ class _CategoryRepository implements ICategoryRepository {
   Future<CategoryEntity?> getCategoryById(String categoryId) async => null;
 
   @override
-  Future<void> refresh() async {}
+  bool get needsRefresh => false;
+
+  @override
+  Future<void> refresh({bool reuseRecent = false}) async {}
 }
 
 void main() {

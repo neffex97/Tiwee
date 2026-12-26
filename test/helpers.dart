@@ -171,7 +171,10 @@ class FakeChannelRepository implements IChannelRepository {
   Future<ChannelEntity?> getChannelById(String channelId) async => null;
 
   @override
-  Future<void> refresh() async {}
+  bool get needsRefresh => false;
+
+  @override
+  Future<void> refresh({bool reuseRecent = false}) async {}
 }
 
 /// [ICountryRepository] knowing only the United States.
@@ -185,7 +188,10 @@ class FakeCountryRepository implements ICountryRepository {
   Future<CountryEntity?> getCountryByCode(String countryCode) async => null;
 
   @override
-  Future<void> refresh() async {}
+  bool get needsRefresh => false;
+
+  @override
+  Future<void> refresh({bool reuseRecent = false}) async {}
 }
 
 /// Controllable remote data source for playlist repository and provider tests.

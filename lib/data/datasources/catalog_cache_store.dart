@@ -71,16 +71,16 @@ class CatalogCacheStore {
     }
   }
 
-  /// Writes [contents] to [name]. Failures are logged and otherwise ignored:
-  /// a cache write is never worth failing a user-visible operation over.
-  Future<void> write(String name, String contents) async {
+  /// Marks [name] stale without discarding its contents.
+  Future<void> expire(String name) async {
     final directory = await _resolveDirectory();
     if (directory == null) return;
 
     try {
-      await File('${directory.path}/$name').writeAsString(contents);
+      final file = File('${directory.path}/$name');
+      if (file.existsSync()) await file.setLastModified(DateTime(2000));
     } catch (error) {
-      debugPrint('Tiwee: failed to write cache $name ($error)');
+      debugPrint('Tiwee: failed to expire cache $name ($error)');
     }
   }
 

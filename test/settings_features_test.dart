@@ -48,7 +48,10 @@ class _FakeChannelRepository implements IChannelRepository {
   Future<ChannelEntity?> getChannelById(String channelId) async => null;
 
   @override
-  Future<void> refresh() async {}
+  bool get needsRefresh => false;
+
+  @override
+  Future<void> refresh({bool reuseRecent = false}) async {}
 }
 
 /// Serves a canned HTTP response so the update check can be tested offline.

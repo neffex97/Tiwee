@@ -47,7 +47,10 @@ class _ThrowingChannelRepository implements IChannelRepository {
   Future<ChannelEntity?> getChannelById(String channelId) async => null;
 
   @override
-  Future<void> refresh() async {}
+  bool get needsRefresh => false;
+
+  @override
+  Future<void> refresh({bool reuseRecent = false}) async {}
 }
 
 class _FakeChannelRepository implements IChannelRepository {
@@ -73,7 +76,10 @@ class _FakeChannelRepository implements IChannelRepository {
   Future<ChannelEntity?> getChannelById(String channelId) async => null;
 
   @override
-  Future<void> refresh() async {}
+  bool get needsRefresh => false;
+
+  @override
+  Future<void> refresh({bool reuseRecent = false}) async {}
 }
 
 Playlist _playlist(String id, {bool isAdult = false, String name = 'List'}) {

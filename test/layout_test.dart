@@ -89,7 +89,10 @@ class _FakeChannelRepository implements IChannelRepository {
   Future<ChannelEntity?> getChannelById(String channelId) async => null;
 
   @override
-  Future<void> refresh() async {}
+  bool get needsRefresh => false;
+
+  @override
+  Future<void> refresh({bool reuseRecent = false}) async {}
 }
 
 class _FakeCountryRepository implements ICountryRepository {
@@ -102,7 +105,10 @@ class _FakeCountryRepository implements ICountryRepository {
   Future<CountryEntity?> getCountryByCode(String countryCode) async => null;
 
   @override
-  Future<void> refresh() async {}
+  bool get needsRefresh => false;
+
+  @override
+  Future<void> refresh({bool reuseRecent = false}) async {}
 }
 
 class _FakeCategoryRepository implements ICategoryRepository {
@@ -115,7 +121,10 @@ class _FakeCategoryRepository implements ICategoryRepository {
   Future<CategoryEntity?> getCategoryById(String categoryId) async => null;
 
   @override
-  Future<void> refresh() async {}
+  bool get needsRefresh => false;
+
+  @override
+  Future<void> refresh({bool reuseRecent = false}) async {}
 }
 
 class _PendingUpdateChecker extends UpdateChecker {

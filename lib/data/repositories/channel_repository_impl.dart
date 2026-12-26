@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:tiwee/core/utils/single_flight.dart';
 import 'package:tiwee/data/catalog_assembler.dart';
@@ -14,6 +16,9 @@ class ChannelRepository implements IChannelRepository {
   ChannelRepository({
     required this._remoteDataSource,
     CatalogCacheStore? cacheStore,
+    this.logoPatience = _kLogoPatience,
+    this.refreshLogoPatience = _kRefreshLogoPatience,
+    this.payloadMaxAge = _kPayloadMaxAge,
   }) : _cacheStore = cacheStore ?? CatalogCacheStore();
 
   static const String _cacheFileName = 'catalog.json';
@@ -21,7 +26,26 @@ class ChannelRepository implements IChannelRepository {
   final IptvRemoteDataSource _remoteDataSource;
   final CatalogCacheStore _cacheStore;
 
+  /// How long channels that are ready wait for their logos.
+  static const Duration _kLogoPatience = Duration(seconds: 3);
+
+  /// The same for a refresh, which has channels on screen already.
+  static const Duration _kRefreshLogoPatience = Duration(seconds: 30);
+
+  /// How long a file that did arrive is kept for the next attempt.
+  static const Duration _kPayloadMaxAge = Duration(minutes: 10);
+
+  final Duration logoPatience;
+  final Duration refreshLogoPatience;
+  final Duration payloadMaxAge;
+  final _payloads = <String, ({DateTime startedAt, Future<Uint8List> bytes})>{};
+  final SingleFlight<void> _downloading = SingleFlight();
+  bool _reusingFiles = false;
   List<ChannelEntity>? _channels;
+  bool _needsRefresh = false;
+
+  @override
+  bool get needsRefresh => _needsRefresh;
 
   /// Shared so concurrent readers — the menu and a category page opened right
   /// away — trigger a single download.
@@ -37,44 +61,118 @@ class ChannelRepository implements IChannelRepository {
   Future<List<ChannelEntity>> _fetchCatalog() async {
     final cached = await _cacheStore.read(_cacheFileName);
 
-    if (cached != null && cached.isFresh) {
-      final channels = await decodeCatalogInBackground(cached.contents);
-      if (channels.isNotEmpty) {
-        _channels = channels;
-        return channels;
-      }
+    final channels = cached == null
+        ? null
+        : await decodeCatalogInBackground(cached.contents);
+    if (_channels != null) return _channels!;
+    if (cached != null && channels != null && channels.isNotEmpty) {
+      _channels = channels;
+      _needsRefresh = !cached.isFresh;
+      return channels;
     }
 
-    try {
-      // github.io serves these gzipped, but they still decode to ~21 MB, so
-      // fetch them concurrently and merge them off the UI isolate.
-      final payloads = await Future.wait([
-        _remoteDataSource.getChannelsBytes(),
-        _remoteDataSource.getStreamsBytes(),
-        _remoteDataSource.getLogosBytes(),
-      ]);
+    await _downloading.run(() => _download(logoPatience, isFirstLoad: true));
+    return _channels!;
+  }
 
-      final assembled = await assembleCatalogInBackground(
-        channelsJson: payloads[0],
-        streamsJson: payloads[1],
-        logosJson: payloads[2],
-      );
+  Future<Uint8List> _payload(String name, Future<Uint8List> Function() fetch) {
+    final now = DateTime.now();
+    final saved = _payloads[name];
+    if (saved != null && now.difference(saved.startedAt) < payloadMaxAge) {
+      return saved.bytes;
+    }
 
-      _channels = assembled.channels;
-      await _cacheStore.write(_cacheFileName, assembled.cachePayload);
-      return assembled.channels;
-    } catch (error) {
-      // Offline with an expired cache is still better than an error screen.
-      if (cached != null) {
-        final channels = await decodeCatalogInBackground(cached.contents);
-        if (channels.isNotEmpty) {
-          debugPrint('Tiwee: serving stale catalog after failure ($error)');
-          _channels = channels;
-          return channels;
+    final bytes = Future<Uint8List>.sync(fetch);
+    _payloads[name] = (startedAt: now, bytes: bytes);
+    // Logos may fail before the other files arrive, or after we gave up.
+    bytes
+        .then<void>(
+          (_) {},
+          onError: (Object error) {
+            if (identical(_payloads[name]?.bytes, bytes)) {
+              _payloads.remove(name);
+            }
+          },
+        )
+        .ignore();
+    return bytes;
+  }
+
+  @override
+  Future<void> refresh({bool reuseRecent = false}) async {
+    while (true) {
+      final flight = _downloading.run(() async {
+        if (!reuseRecent) _payloads.clear();
+        try {
+          await _download(refreshLogoPatience, isFirstLoad: false);
+          _payloads.clear();
+        } catch (_) {
+          if (!reuseRecent) _payloads.clear();
+          rethrow;
         }
+      });
+
+      if (reuseRecent || !_reusingFiles) return flight;
+      // A manual refresh needs a full download after this recovery finishes.
+      try {
+        await flight;
+      } catch (_) {
+        // Only the result of the full download matters to this caller.
       }
+    }
+  }
+
+  Future<void> _download(
+    Duration logoPatience, {
+    required bool isFirstLoad,
+  }) async {
+    _reusingFiles = _payloads.isNotEmpty;
+    final channels = _payload('channels', _remoteDataSource.getChannelsBytes);
+    final streams = _payload('streams', _remoteDataSource.getStreamsBytes);
+    final logos = _payload('logos', _remoteDataSource.getLogosBytes);
+    final requiredFiles = await Future.wait([channels, streams]);
+
+    Uint8List? artwork;
+    try {
+      artwork = await logos.timeout(logoPatience);
+    } on TimeoutException {
+      if (!isFirstLoad && identical(_payloads['logos']?.bytes, logos)) {
+        _payloads.remove('logos');
+      }
+    } catch (_) {
+      // Artwork is optional.
+    }
+
+    final AssembledCatalog assembled;
+    try {
+      assembled = await assembleCatalogInBackground(
+        channelsJson: requiredFiles[0],
+        streamsJson: requiredFiles[1],
+        logosJson: artwork,
+        knownLogos: {
+          for (final channel in _channels ?? const <ChannelEntity>[])
+            if (channel.logo != null) channel.id: channel.logo!,
+        },
+      );
+      if (assembled.channels.isEmpty) {
+        throw ApiException('The channel list arrived empty.');
+      }
+    } on MalformedPayloadException catch (error) {
+      _payloads.remove(error.name);
+      throw ApiException('Could not read ${error.name}.json.');
+    } catch (_) {
+      _payloads.clear();
       rethrow;
     }
+
+    if (!assembled.hasLogos && artwork != null) {
+      _payloads.remove('logos');
+    }
+    _channels = assembled.channels;
+    _needsRefresh = !assembled.hasLogos && isFirstLoad;
+    await _cacheStore.tryWrite(_cacheFileName, assembled.cachePayload);
+    if (!assembled.hasLogos) await _cacheStore.expire(_cacheFileName);
+    if (isFirstLoad && assembled.hasLogos) _payloads.clear();
   }
 
   @override
@@ -113,50 +211,31 @@ class ChannelRepository implements IChannelRepository {
     }
     return null;
   }
-
-  @override
-  Future<void> refresh() async {
-    _channels = null;
-    _loading.reset();
-    await _cacheStore.delete(_cacheFileName);
-  }
 }
 
 /// Implementation of category repository
 class CategoryRepository implements ICategoryRepository {
   CategoryRepository({
-    required this._remoteDataSource,
+    required IptvRemoteDataSource remoteDataSource,
     CatalogCacheStore? cacheStore,
-  }) : _cacheStore = cacheStore ?? CatalogCacheStore();
+  }) : _list = _SavedList(
+         cacheStore: cacheStore ?? CatalogCacheStore(),
+         fileName: 'categories.json',
+         fetch: remoteDataSource.getCategoriesJson,
+         parse: (json) =>
+             parseCategories(json).map((model) => model.toEntity()).toList(),
+       );
 
-  static const String _cacheFileName = 'categories.json';
-
-  final IptvRemoteDataSource _remoteDataSource;
-  final CatalogCacheStore _cacheStore;
-
-  List<CategoryEntity>? _categories;
-  final SingleFlight<List<CategoryEntity>> _loading = SingleFlight();
+  final _SavedList<CategoryEntity> _list;
 
   @override
-  Future<List<CategoryEntity>> getCategories() {
-    final loaded = _categories;
-    if (loaded != null) return Future.value(loaded);
+  bool get needsRefresh => _list.needsRefresh;
 
-    return _loading.run(_fetch);
-  }
+  @override
+  Future<void> refresh({bool reuseRecent = false}) => _list.refresh();
 
-  Future<List<CategoryEntity>> _fetch() async {
-    final categories = await _loadCachedJson(
-      cacheStore: _cacheStore,
-      fileName: _cacheFileName,
-      fetch: _remoteDataSource.getCategoriesJson,
-      parse: (json) =>
-          parseCategories(json).map((model) => model.toEntity()).toList(),
-    );
-
-    _categories = categories;
-    return categories;
-  }
+  @override
+  Future<List<CategoryEntity>> getCategories() => _list.load();
 
   @override
   Future<CategoryEntity?> getCategoryById(String categoryId) async {
@@ -167,50 +246,31 @@ class CategoryRepository implements ICategoryRepository {
     }
     return null;
   }
-
-  @override
-  Future<void> refresh() async {
-    _categories = null;
-    _loading.reset();
-    await _cacheStore.delete(_cacheFileName);
-  }
 }
 
 /// Implementation of country repository
 class CountryRepository implements ICountryRepository {
   CountryRepository({
-    required this._remoteDataSource,
+    required IptvRemoteDataSource remoteDataSource,
     CatalogCacheStore? cacheStore,
-  }) : _cacheStore = cacheStore ?? CatalogCacheStore();
+  }) : _list = _SavedList(
+         cacheStore: cacheStore ?? CatalogCacheStore(),
+         fileName: 'countries.json',
+         fetch: remoteDataSource.getCountriesJson,
+         parse: (json) =>
+             parseCountries(json).map((model) => model.toEntity()).toList(),
+       );
 
-  static const String _cacheFileName = 'countries.json';
-
-  final IptvRemoteDataSource _remoteDataSource;
-  final CatalogCacheStore _cacheStore;
-
-  List<CountryEntity>? _countries;
-  final SingleFlight<List<CountryEntity>> _loading = SingleFlight();
+  final _SavedList<CountryEntity> _list;
 
   @override
-  Future<List<CountryEntity>> getCountries() {
-    final loaded = _countries;
-    if (loaded != null) return Future.value(loaded);
+  bool get needsRefresh => _list.needsRefresh;
 
-    return _loading.run(_fetch);
-  }
+  @override
+  Future<void> refresh({bool reuseRecent = false}) => _list.refresh();
 
-  Future<List<CountryEntity>> _fetch() async {
-    final countries = await _loadCachedJson(
-      cacheStore: _cacheStore,
-      fileName: _cacheFileName,
-      fetch: _remoteDataSource.getCountriesJson,
-      parse: (json) =>
-          parseCountries(json).map((model) => model.toEntity()).toList(),
-    );
-
-    _countries = countries;
-    return countries;
-  }
+  @override
+  Future<List<CountryEntity>> getCountries() => _list.load();
 
   @override
   Future<CountryEntity?> getCountryByCode(String countryCode) async {
@@ -222,46 +282,59 @@ class CountryRepository implements ICountryRepository {
     }
     return null;
   }
-
-  @override
-  Future<void> refresh() async {
-    _countries = null;
-    _loading.reset();
-    await _cacheStore.delete(_cacheFileName);
-  }
 }
 
-/// Reads a small JSON endpoint through the disk cache.
-///
-/// Fresh cache wins, then the network; a stale cache is the last resort so the
-/// app keeps working offline.
-Future<List<T>> _loadCachedJson<T>({
-  required CatalogCacheStore cacheStore,
-  required String fileName,
-  required Future<String> Function() fetch,
-  required List<T> Function(String json) parse,
-}) async {
-  final cached = await cacheStore.read(fileName);
+/// A small JSON list that is kept in memory and on disk.
+class _SavedList<T> {
+  _SavedList({
+    required this.cacheStore,
+    required this.fileName,
+    required this.fetch,
+    required this.parse,
+  });
 
-  if (cached != null && cached.isFresh) {
-    final parsed = _tryParse(cached.contents, parse);
-    if (parsed != null && parsed.isNotEmpty) return parsed;
+  final CatalogCacheStore cacheStore;
+  final String fileName;
+  final Future<String> Function() fetch;
+  final List<T> Function(String) parse;
+  final SingleFlight<List<T>> _loading = SingleFlight();
+  final SingleFlight<void> _downloading = SingleFlight();
+  List<T>? _items;
+  bool needsRefresh = false;
+
+  Future<List<T>> load() {
+    final loaded = _items;
+    if (loaded != null) return Future.value(loaded);
+
+    return _loading.run(() async {
+      final cached = await cacheStore.read(fileName);
+      if (_items != null) return _items!;
+      if (cached != null) {
+        final parsed = _tryParse(cached.contents, parse);
+        if (parsed != null && parsed.isNotEmpty) {
+          needsRefresh = !cached.isFresh;
+          _items = parsed;
+          return parsed;
+        }
+      }
+
+      await refresh();
+      return _items!;
+    });
   }
 
-  try {
-    final json = await fetch();
-    final parsed = parse(json);
-    await cacheStore.write(fileName, json);
-    return parsed;
-  } catch (error) {
-    if (cached != null) {
-      final parsed = _tryParse(cached.contents, parse);
-      if (parsed != null && parsed.isNotEmpty) {
-        debugPrint('Tiwee: serving stale $fileName after failure ($error)');
-        return parsed;
+  Future<void> refresh() {
+    return _downloading.run(() async {
+      final json = await fetch();
+      final parsed = parse(json);
+      if (parsed.isEmpty) {
+        throw ApiException('The list in $fileName arrived empty.');
       }
-    }
-    rethrow;
+
+      _items = parsed;
+      needsRefresh = false;
+      await cacheStore.tryWrite(fileName, json);
+    });
   }
 }
 

@@ -2,9 +2,22 @@ import 'package:tiwee/domain/entities/category_entity.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/domain/entities/country_entity.dart';
 
+/// Catalog data that is kept on the device and can be renewed.
+abstract class ICatalogSource {
+  /// Whether the data being served is out of date or incomplete.
+  bool get needsRefresh;
+
+  /// Downloads new data and replaces the old. When that fails this throws,
+  /// and the old data stays both in memory and on disk.
+  ///
+  /// With [reuseRecent], files that arrived during a first load that was only
+  /// partly successful are used again instead of being downloaded twice.
+  Future<void> refresh({bool reuseRecent = false});
+}
+
 /// Repository interface for channel-related operations
 /// Following Dependency Inversion Principle - domain defines the contract
-abstract class IChannelRepository {
+abstract class IChannelRepository implements ICatalogSource {
   /// Fetches every playable channel.
   ///
   /// Channels without a working stream entry, and channels that have shut
@@ -19,31 +32,22 @@ abstract class IChannelRepository {
 
   /// Fetches a single channel by ID
   Future<ChannelEntity?> getChannelById(String channelId);
-
-  /// Drops cached data so the next read comes from the network.
-  Future<void> refresh();
 }
 
 /// Repository interface for category-related operations
-abstract class ICategoryRepository {
+abstract class ICategoryRepository implements ICatalogSource {
   /// Fetches all available categories
   Future<List<CategoryEntity>> getCategories();
 
   /// Fetches a category by ID
   Future<CategoryEntity?> getCategoryById(String categoryId);
-
-  /// Drops cached data so the next read comes from the network.
-  Future<void> refresh();
 }
 
 /// Repository interface for country-related operations
-abstract class ICountryRepository {
+abstract class ICountryRepository implements ICatalogSource {
   /// Fetches all available countries
   Future<List<CountryEntity>> getCountries();
 
   /// Fetches a country by code
   Future<CountryEntity?> getCountryByCode(String countryCode);
-
-  /// Drops cached data so the next read comes from the network.
-  Future<void> refresh();
 }
