@@ -13,10 +13,6 @@ String friendlyErrorMessage(Object? error) {
 }
 
 /// Error state with a working retry, shown wherever the catalog fails to load.
-///
-/// Retrying clears the cached catalog and reloads it, which is what a user
-/// actually needs after losing connectivity — previously these screens printed
-/// the raw exception and offered no way out short of restarting the app.
 class CatalogErrorView extends ConsumerStatefulWidget {
   const CatalogErrorView({required this.error, super.key});
 
@@ -32,7 +28,7 @@ class _CatalogErrorViewState extends ConsumerState<CatalogErrorView> {
   Future<void> _retry() async {
     setState(() => _retrying = true);
     // The reloaded providers render the new failure, so swallow it here.
-    await ref.read(catalogRefresherProvider).refreshQuietly();
+    await ref.read(catalogRefresherProvider).retryQuietly();
     if (mounted) setState(() => _retrying = false);
   }
 

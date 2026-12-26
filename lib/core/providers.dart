@@ -139,9 +139,12 @@ class ChannelsNotifier extends AsyncNotifier<List<ChannelEntity>> {
   }
 }
 
+// The data source retries each file. Riverpod's retries kept .future pending
+// on the splash screen. Derived lists also receive the original exception.
 final channelsProvider =
     AsyncNotifierProvider<ChannelsNotifier, List<ChannelEntity>>(
   ChannelsNotifier.new,
+  retry: (_, _) => null,
 );
 
 /// Handles loading of all categories.
@@ -156,6 +159,7 @@ class CategoriesNotifier extends AsyncNotifier<List<CategoryEntity>> {
 final categoriesProvider =
     AsyncNotifierProvider<CategoriesNotifier, List<CategoryEntity>>(
   CategoriesNotifier.new,
+  retry: (_, _) => null,
 );
 
 /// Handles loading of all countries.
@@ -170,6 +174,7 @@ class CountriesNotifier extends AsyncNotifier<List<CountryEntity>> {
 final countriesProvider =
     AsyncNotifierProvider<CountriesNotifier, List<CountryEntity>>(
   CountriesNotifier.new,
+  retry: (_, _) => null,
 );
 
 /// Groups channels by category for quick lookups.
@@ -194,6 +199,7 @@ class ChannelsByCategoryNotifier
 final channelsByCategoryProvider = AsyncNotifierProvider<
     ChannelsByCategoryNotifier, Map<String, List<ChannelEntity>>>(
   ChannelsByCategoryNotifier.new,
+  retry: (_, _) => null,
 );
 
 /// Groups channels by country for quick lookups.
@@ -220,6 +226,7 @@ class ChannelsByCountryNotifier
 final channelsByCountryProvider = AsyncNotifierProvider<
     ChannelsByCountryNotifier, Map<String, List<ChannelEntity>>>(
   ChannelsByCountryNotifier.new,
+  retry: (_, _) => null,
 );
 
 /// Loads channels scoped to a single category.
@@ -230,27 +237,33 @@ final channelsByCountryProvider = AsyncNotifierProvider<
 /// includeNsfw: false, so adult channels stayed hidden here even when the
 /// user had turned them on.
 final channelsForCategoryProvider = FutureProvider.autoDispose
-    .family<List<ChannelEntity>, String>((ref, categoryId) async {
-  final channels = await ref.watch(channelsProvider.future);
+    .family<List<ChannelEntity>, String>(
+  (ref, categoryId) async {
+    final channels = await ref.watch(channelsProvider.future);
 
-  return channels
-      .where((channel) => channel.categories.contains(categoryId))
-      .toList();
-});
+    return channels
+        .where((channel) => channel.categories.contains(categoryId))
+        .toList();
+  },
+  retry: (_, _) => null,
+);
 
 /// Loads channels scoped to a single country.
 ///
 /// Derived from [channelsProvider] for the same reason as
 /// [channelsForCategoryProvider].
 final channelsForCountryProvider = FutureProvider.autoDispose
-    .family<List<ChannelEntity>, String>((ref, countryCode) async {
-  final channels = await ref.watch(channelsProvider.future);
-  final code = countryCode.toUpperCase();
+    .family<List<ChannelEntity>, String>(
+  (ref, countryCode) async {
+    final channels = await ref.watch(channelsProvider.future);
+    final code = countryCode.toUpperCase();
 
-  return channels
-      .where((channel) => channel.country.toUpperCase() == code)
-      .toList();
-});
+    return channels
+        .where((channel) => channel.country.toUpperCase() == code)
+        .toList();
+  },
+  retry: (_, _) => null,
+);
 
 // ============================================================================
 // Favourites
@@ -726,40 +739,80 @@ final filteredChannelsProvider =
 // Refresh
 // ============================================================================
 
-/// Clears every cached layer and reloads the catalog.
-///
-/// Used by the retry buttons on the error screens and by pull-to-refresh, so a
-/// transient network failure does not require restarting the app.
+enum _CatalogUpdate { refresh, retry, stale }
+
+/// Updates each catalog list independently.
 class CatalogRefresher {
   CatalogRefresher(this._ref);
 
   final Ref _ref;
 
-  Future<void> refresh() async {
+  /// Downloads the catalog again. What is on screen stays until new data is
+  /// here; a failure is thrown and leaves it as it was.
+  Future<void> refresh() => _update(_CatalogUpdate.refresh);
+
+  /// Loads again only what failed to load. Lists that are already here are
+  /// not downloaded again.
+  Future<void> retry() => _update(_CatalogUpdate.retry);
+
+  /// Renews expired or incomplete lists in the background.
+  Future<void> refreshStale() => _update(_CatalogUpdate.stale);
+
+  Future<void> _update(_CatalogUpdate mode) async {
     await Future.wait([
-      _ref.read(channelRepositoryProvider).refresh(),
-      _ref.read(categoryRepositoryProvider).refresh(),
-      _ref.read(countryRepositoryProvider).refresh(),
+      _updateList(mode, channelsProvider, channelRepositoryProvider),
+      _updateList(mode, categoriesProvider, categoryRepositoryProvider),
+      _updateList(mode, countriesProvider, countryRepositoryProvider),
     ]);
-
-    _ref
-      ..invalidate(channelsProvider)
-      ..invalidate(categoriesProvider)
-      ..invalidate(countriesProvider)
-      ..invalidate(channelsForCategoryProvider)
-      ..invalidate(channelsForCountryProvider);
-
-    // Surface the outcome to the caller so retry buttons can await it.
-    await _ref.read(channelsProvider.future);
   }
 
-  /// [refresh] without the throw, for pull-to-refresh and retry buttons: the
-  /// reloaded providers already render whatever went wrong.
-  Future<void> refreshQuietly() async {
+  Future<void> _updateList<T>(
+    _CatalogUpdate mode,
+    AsyncNotifierProvider<AsyncNotifier<T>, T> provider,
+    Provider<ICatalogSource> repository,
+  ) async {
+    switch (mode) {
+      case _CatalogUpdate.refresh:
+        if (_ref.exists(provider) && _ref.read(provider).hasValue) {
+          await _ref.read(repository).refresh();
+        }
+      case _CatalogUpdate.retry:
+        if (!_ref.exists(provider) || !_ref.read(provider).hasError) return;
+      case _CatalogUpdate.stale:
+        try {
+          await _ref.read(provider.future);
+          final source = _ref.read(repository);
+          if (!source.needsRefresh) return;
+          await source.refresh(reuseRecent: true);
+          _ref.invalidate(provider);
+        } catch (error) {
+          debugPrint('Tiwee: background refresh failed ($error)');
+        }
+        return;
+    }
+
+    _ref.invalidate(provider);
+    await _ref.read(provider.future);
+  }
+
+  /// Reports a failed pull-to-refresh to the caller.
+  Future<bool> refreshQuietly() async {
     try {
       await refresh();
+      return true;
     } catch (error) {
       debugPrint('Tiwee: refresh failed ($error)');
+      return false;
+    }
+  }
+
+  /// A successful retry may still have missing logos.
+  Future<void> retryQuietly() async {
+    try {
+      await retry();
+      await refreshStale();
+    } catch (error) {
+      debugPrint('Tiwee: retry failed ($error)');
     }
   }
 }

@@ -8,6 +8,7 @@ import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/domain/entities/channel_entity.dart';
 import 'package:tiwee/gen/assets.gen.dart';
 import 'package:tiwee/presentation/widgets/app_top_bar.dart';
+import 'package:tiwee/presentation/widgets/catalog_refresh_indicator.dart';
 import 'package:tiwee/presentation/widgets/channel_grid.dart';
 import 'package:tiwee/presentation/widgets/channel_logo.dart';
 import 'package:tiwee/presentation/widgets/channel_player.dart';
@@ -135,8 +136,7 @@ class _SortedByCategoryPageState extends ConsumerState<SortedByCategoryPage> {
   /// portrait it squeezed the artwork into a ~90pt column and showed five
   /// channels at a time down a tall screen, so the grid is used instead.
   Widget _buildGrid(List<ChannelEntity> channels) {
-    return RefreshIndicator(
-      onRefresh: ref.read(catalogRefresherProvider).refreshQuietly,
+    return CatalogRefreshIndicator(
       child: ChannelGrid(channels: channels),
     );
   }

@@ -52,7 +52,8 @@ class _SortedByCountryPageState extends ConsumerState<SortedByCountryPage> {
     final countries = ref.watch(countriesProvider);
     final channelsByCountry = ref.watch(channelsByCountryProvider);
 
-    if (countries.hasError || channelsByCountry.hasError) {
+    final missing = !countries.hasValue || !channelsByCountry.hasValue;
+    if (missing && (countries.hasError || channelsByCountry.hasError)) {
       return Scaffold(
         body: SafeArea(
           child: CatalogErrorView(
@@ -62,7 +63,7 @@ class _SortedByCountryPageState extends ConsumerState<SortedByCountryPage> {
       );
     }
 
-    if (countries.isLoading || channelsByCountry.isLoading) {
+    if (missing) {
       return Scaffold(
         body: Center(child: Assets.animation.loading.lottie(width: 60)),
       );

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tiwee/core/providers.dart';
 import 'package:tiwee/gen/assets.gen.dart';
 import 'package:tiwee/presentation/widgets/app_top_bar.dart';
+import 'package:tiwee/presentation/widgets/catalog_refresh_indicator.dart';
 import 'package:tiwee/presentation/widgets/channel_grid.dart';
 import 'package:tiwee/presentation/widgets/error_view.dart';
 
@@ -41,6 +42,8 @@ class CountryChannels extends ConsumerWidget {
     return Scaffold(
       body: SafeArea(
         child: channelsAsync.when(
+          skipLoadingOnReload: true,
+          skipError: true,
           data: (channels) {
             if (channels.isEmpty) {
               return withFixedHeader(
@@ -52,8 +55,7 @@ class CountryChannels extends ConsumerWidget {
                 ),
               );
             }
-            return RefreshIndicator(
-              onRefresh: ref.read(catalogRefresherProvider).refreshQuietly,
+            return CatalogRefreshIndicator(
               child: CustomScrollView(
                 physics: const BouncingScrollPhysics(),
                 scrollCacheExtent: const ScrollCacheExtent.pixels(600),
