@@ -1,3 +1,5 @@
+import com.android.build.gradle.internal.api.ApkVariantOutputImpl
+
 plugins {
     id "com.android.application"
     id "kotlin-android"
@@ -52,6 +54,19 @@ android {
             // Falls back to debug signing when key.properties is absent (e.g. a
             // fresh clone or CI without secrets) so `flutter run --release` works.
             signingConfig = keystorePropertiesFile.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+}
+
+// F-Droid needs the ABI in the last digit of the version code, so that every
+// APK of a new version is higher than every APK of the one before. Flutter puts
+// it in the thousands (1000, 2000, 4000 + version code), which this replaces.
+def abiCodes = ["armeabi-v7a": 1, "arm64-v8a": 2, "x86_64": 3]
+android.applicationVariants.configureEach { variant ->
+    variant.outputs.each { output ->
+        def abiCode = abiCodes[output.filters.find { it.filterType == "ABI" }?.identifier]
+        if (abiCode != null) {
+            ((ApkVariantOutputImpl) output).versionCodeOverride = variant.versionCode * 10 + abiCode
         }
     }
 }
