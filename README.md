@@ -15,6 +15,12 @@ Watch thousands of public channels from around the world, or add your own playli
 
 [Other versions](#download) · [Features](#features) · [What's next](#whats-next) · [Support Tiwee](#support-tiwee)
 
+If you enjoy Tiwee, a donation helps us test on more devices and fix playback issues.
+
+<a href="https://nowpayments.io/donation/tiwee">
+  <img src="https://nowpayments.io/images/embeds/donation-button-white.svg" width="260" alt="Donate crypto to Tiwee with NOWPayments">
+</a>
+
 <img src="docs/images/home.webp" width="800" alt="Tiwee's Home screen: Live TV, Movies, Series and more, with shortcuts on the right">
 
 <img src="docs/images/live-tv.webp" width="264" alt="Live TV: browsing channels by country">
@@ -73,9 +79,7 @@ Missing something? [Open an issue](https://github.com/neffex97/Tiwee/issues) and
 
 ## Support Tiwee
 
-Tiwee is free and open source. Donations help fund new features, testing and bug fixes. They’re voluntary and don’t guarantee a feature or a release date.
-
-[![Donate with crypto via NOWPayments](https://img.shields.io/badge/Donate_with_crypto-NOWPayments-8A4DFF?style=for-the-badge)](https://nowpayments.io/donation/tiwee)
+[Donate with NOWPayments](https://nowpayments.io/donation/tiwee) or send crypto directly to a wallet below. Donations are voluntary and don’t guarantee a feature or a release date.
 
 <details>
 <summary><strong>Donate directly to a crypto wallet</strong></summary>
