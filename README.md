@@ -15,6 +15,12 @@ Watch thousands of public channels from around the world, or add your own playli
 
 [Other versions](#download) · [Features](#features) · [What's next](#whats-next) · [Support Tiwee](#support-tiwee)
 
+If you enjoy Tiwee, a donation helps us test on more devices and fix playback issues.
+
+<a href="https://nowpayments.io/donation/tiwee">
+  <img src="https://nowpayments.io/images/embeds/donation-button-white.svg" width="260" alt="Donate crypto to Tiwee with NOWPayments">
+</a>
+
 <img src="docs/images/home.webp" width="800" alt="Tiwee's Home screen: Live TV, Movies, Series and more, with shortcuts on the right">
 
 <img src="docs/images/live-tv.webp" width="264" alt="Live TV: browsing channels by country">
@@ -73,7 +79,12 @@ Missing something? [Open an issue](https://github.com/neffex97/Tiwee/issues) and
 
 ## Support Tiwee
 
-Tiwee is free, and built in spare time. If you enjoy it, a donation helps make time for the features above, plus testing and fixes. Any amount helps.
+[Donate with NOWPayments](https://nowpayments.io/donation/tiwee) or send crypto directly to a wallet below. Donations are voluntary and don’t guarantee a feature or a release date.
+
+<details>
+<summary><strong>Donate directly to a crypto wallet</strong></summary>
+
+**Before sending**, check the coin, network and full address against the list in [Tiwee’s official repository](https://github.com/neffex97/Tiwee#support-tiwee). Crypto transfers can’t be reversed.
 
 **USDT or TRX** on Tron (TRC-20)
 
@@ -123,10 +134,7 @@ DUEhnLgHcYyv243ZSdEpRC3bBfg5YKfAu2
 UQBto-vmRkLg2LXmBkpziBLZNz5GjVeb3eqSURTx4UA3AKsS
 ```
 
-> [!IMPORTANT]
-> Send each coin only on the network named above it. Crypto payments can't be reversed, so check the coin, the network and the whole address before you send. Only trust addresses shown at `github.com/neffex97/Tiwee`.
-
-Donations are gifts: they don't buy a feature or a release date.
+</details>
 
 **No crypto? You can still help.** Star the repo ⭐, tell a friend, or [report a bug](https://github.com/neffex97/Tiwee/issues).
 
