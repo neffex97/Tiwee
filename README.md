@@ -73,7 +73,14 @@ Missing something? [Open an issue](https://github.com/neffex97/Tiwee/issues) and
 
 ## Support Tiwee
 
-Tiwee is free, and built in spare time. If you enjoy it, a donation helps make time for the features above, plus testing and fixes. Any amount helps.
+Tiwee is free and open source. Donations help fund new features, testing and bug fixes. They’re voluntary and don’t guarantee a feature or a release date.
+
+[![Donate with crypto via NOWPayments](https://img.shields.io/badge/Donate_with_crypto-NOWPayments-8A4DFF?style=for-the-badge)](https://nowpayments.io/donation/tiwee)
+
+<details>
+<summary><strong>Donate directly to a crypto wallet</strong></summary>
+
+**Before sending**, check the coin, network and full address against the list in [Tiwee’s official repository](https://github.com/neffex97/Tiwee#support-tiwee). Crypto transfers can’t be reversed.
 
 **USDT or TRX** on Tron (TRC-20)
 
@@ -123,10 +130,7 @@ DUEhnLgHcYyv243ZSdEpRC3bBfg5YKfAu2
 UQBto-vmRkLg2LXmBkpziBLZNz5GjVeb3eqSURTx4UA3AKsS
 ```
 
-> [!IMPORTANT]
-> Send each coin only on the network named above it. Crypto payments can't be reversed, so check the coin, the network and the whole address before you send. Only trust addresses shown at `github.com/neffex97/Tiwee`.
-
-Donations are gifts: they don't buy a feature or a release date.
+</details>
 
 **No crypto? You can still help.** Star the repo ⭐, tell a friend, or [report a bug](https://github.com/neffex97/Tiwee/issues).
 
